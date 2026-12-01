@@ -45,7 +45,9 @@ def main():
     parser.add_argument('--out', type=Path, default=ROOT / 'outputs/speech.wav')
     parser.add_argument('--acoustic', type=Path, default=ROOT / 'runs/acoustic/last.pt')
     parser.add_argument('--vocoder', type=Path, default=ROOT / 'runs/vocoder/last.pt')
-    parser.add_argument('--steps', type=int, default=8, help='Flow steps: more is slower, often cleaner')
+    parser.add_argument('--steps', type=int, default=8, help='Flow integration intervals')
+    parser.add_argument('--solver', choices=('euler', 'midpoint'), default='euler',
+                        help='Midpoint uses two model evaluations per interval')
     parser.add_argument('--temperature', type=float, default=0.667)
     parser.add_argument('--speed', type=float, default=1.0, help='>1 is faster speech')
     parser.add_argument('--pause', type=float, default=0.25, help='Seconds between sentences')
@@ -63,7 +65,8 @@ def main():
         for sentence, ipa in zip(chunks, phonemize(chunks)):
             tokens = encode(ipa)[None]
             mel, _ = acoustic.synthesize(tokens, torch.tensor([tokens.shape[1]]), steps=args.steps,
-                                         temperature=args.temperature, length_scale=1 / args.speed)
+                                         temperature=args.temperature, length_scale=1 / args.speed,
+                                         solver=args.solver)
             pieces += [vocoder(mel)[0, 0].clamp(-1, 1).numpy(), silence]
     audio = np.concatenate(pieces[:-1])
     from scipy.io import wavfile

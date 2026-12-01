@@ -55,3 +55,5 @@ The current tail-based holdout is a development split. Before paper runs, audit 
 4. **Report failures and limits.** Include all seeds and failed runs, quality regressions on specific prompts, corpus size, single-speaker scope and variance across playback backends. Structure the results around the ablations and paired comparisons. A claim of “smaller and better” requires observed quality improvement or a prespecified noninferiority margin on the locked test set alongside smaller measured deployment size.
 
 The runnable [Kaggle pilot](../kaggle/oddcompact-pilot.ipynb) is a two-hour engineering run on two GPUs. Check that both stages enter QAT and write valid checkpoints before scaling to independent research runs. Keep the pilot's checkpoints distinct from the locked paper runs.
+
+See the [research extensions](research-extensions.md) for checkpoint diagnostics, follow-up experiments, and proposed figures.

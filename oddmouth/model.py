@@ -210,8 +210,13 @@ class AcousticModel(nn.Module):
         return total, {'flow': flow_loss, 'prior': prior_loss, 'duration': duration_loss}
 
     @torch.no_grad()
-    def synthesize(self, tokens, lengths, steps=8, temperature=0.667, length_scale=1.0, max_frames=4000):
+    def synthesize(self, tokens, lengths, steps=8, temperature=0.667, length_scale=1.0, max_frames=4000,
+                   solver='euler'):
         """Tokens -> log mel [B, 80, T] (denormalized) and frame lengths."""
+        if steps < 1:
+            raise ValueError('Flow steps must be positive')
+        if solver not in ('euler', 'midpoint'):
+            raise ValueError(f'Unknown flow solver: {solver}')
         x, token_mask = self.encode(tokens, lengths)
         durations = torch.ceil(torch.exp(self.duration(x, token_mask)) * length_scale).clamp_min(1)
         path, frame_lengths = path_from_durations(durations.long() * token_mask, token_mask)
@@ -223,7 +228,11 @@ class AcousticModel(nn.Module):
         y = torch.randn_like(mu_y) * temperature
         for i in range(steps):
             t = torch.full((y.shape[0],), i / steps, device=y.device)
-            y = y + self.velocity(y, mu_y, cond_y, t, frame_mask) / steps
+            velocity = self.velocity(y, mu_y, cond_y, t, frame_mask)
+            if solver == 'midpoint':
+                velocity = self.velocity(y + velocity / (2 * steps), mu_y, cond_y,
+                                         t + 0.5 / steps, frame_mask)
+            y = y + velocity / steps
         mel = y.transpose(1, 2) * self.mel_std[:, None] + self.mel_mean[:, None]
         return mel, frame_lengths
 
