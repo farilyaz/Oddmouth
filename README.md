@@ -48,11 +48,3 @@ uv run python scripts/speak.py "Hey everyone, welcome back." --out outputs/hello
 ```
 
 More: [training guide](docs/training.md) · [data notes](docs/data.md) · [web demo](web/README.md)
-
-## Data
-
-DailyTalk's licence does not clearly allow commercial use, so trained weights are not published yet. You can train on any single-speaker dataset with transcripts.
-
-## Contributing
-
-Issues and pull requests are welcome. Run `uv run python -m unittest discover -s tests` before submitting.

@@ -25,10 +25,10 @@ export const metadata: Metadata = {
   robots: { index: indexable, follow: indexable },
   icons: {
     icon: [
-      { url: '/icon.svg?v=square-2', type: 'image/svg+xml', sizes: 'any' },
-      { url: '/favicon.ico?v=square-2', sizes: '32x32' },
+      { url: '/icon.svg?v=white-1', type: 'image/svg+xml', sizes: 'any' },
+      { url: '/favicon.ico?v=white-1', sizes: '32x32' },
     ],
-    shortcut: '/favicon.ico?v=square-2',
+    shortcut: '/favicon.ico?v=white-1',
   },
   openGraph: {
     type: 'website', locale: 'en_US', siteName: 'Oddmouth',
