@@ -43,7 +43,9 @@ uv run python scripts/train.py --stage acoustic --minutes 60
 - **CPU cap:** training limits compute threads and throttles toward an average `cpu_share` of total CPU. The default is 0.25 and overrides can go up to 0.30.
 - **Options:** `--steps N` stops after N updates, `--device cpu` runs without MPS, `--run DIR` selects a run directory, and `--profile --log-every 1` prints stage timings.
 
-Configured upper bounds are 150k acoustic and 300k vocoder steps. Stop earlier when the samples sound good.
+Configured upper bounds are 150k acoustic and 500k vocoder steps. Stop earlier when the samples sound good.
+
+Besides the mel loss, the vocoder trains with a multi-resolution STFT loss (`stft_loss_weight`). The mel loss is too coarse to notice a buzz at multiples of the frame rate (about 86 Hz) that the vocoder can otherwise learn. Each vocoder evaluation logs `eval_buzz_db`: real speech scores about 1–2 dB, and lower is better.
 
 To run both stages in consecutive parts, use `uv run --extra browser python scripts/train_in_parts.py`. The runner finishes the vocoder reconstruction warmup first, then advances both stages toward their configured limits. It saves after each part and exports periodic browser previews. Use one runner at a time. Ctrl-C requests a save at the next update boundary. Progress is recorded in `runs/continuous-status.json`. `--vocoder-ratio 0.5` schedules one vocoder step per two acoustic steps, which focuses time on the acoustic model once the vocoder reconstructs well. `--only acoustic` trains one stage, so the other can run in its own process (for example the vocoder on MPS with `--cpu-share 0.10`).
 

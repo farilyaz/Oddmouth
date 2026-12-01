@@ -25,7 +25,7 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from oddmouth.audio import HOP, SR, mel_spectrogram  # noqa: E402
+from oddmouth.audio import HOP, SR, frame_rate_buzz_db, mel_spectrogram, multi_resolution_stft_loss  # noqa: E402
 from oddmouth.data import collate, frame_batches, load_acoustic, load_waves  # noqa: E402
 from oddmouth.model import AcousticModel, Discriminators, Vocoder, count  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, VOCAB_SIZE  # noqa: E402
@@ -251,14 +251,16 @@ def main():
                     vocoder.load_state_dict(torch.load(vocoder_ckpt, map_location='cpu', weights_only=False)['model'])
                     write_wav(run / 'samples' / f'step-{step:07d}.wav', vocoder.eval()(mel.cpu())[0, 0])
             else:
-                errors = []
+                errors, buzz = [], []
                 for i, sample in enumerate(evaluation[:8]):
                     mel = sample['mel'][None].float().to(device)
                     fake = model(mel)[:, 0]
                     errors.append(float(F.l1_loss(mel_spectrogram(fake), mel)))
+                    buzz.append(frame_rate_buzz_db(fake))
                     if i < 2:
                         write_wav(run / 'samples' / f'step-{step:07d}-{i}.wav', fake[0])
-                result = {'eval_mel_l1': float(np.mean(errors))}
+                # eval_buzz_db: tone peaks at multiples of the frame rate; real speech is about 1-2 dB.
+                result = {'eval_mel_l1': float(np.mean(errors)), 'eval_buzz_db': float(np.nanmean(buzz))}
         model.train()
         return result
 
@@ -330,6 +332,10 @@ def main():
                 mel_loss = F.l1_loss(mel_spectrogram(fake[:, 0]), mel_spectrogram(real[:, 0]))
                 loss = stage_cfg['mel_loss_weight'] * mel_loss
                 parts['mel'] = mel_loss
+                if stage_cfg.get('stft_loss_weight', 0):
+                    stft_loss = multi_resolution_stft_loss(fake[:, 0], real[:, 0])
+                    loss = loss + stage_cfg['stft_loss_weight'] * stft_loss
+                    parts['stft'] = stft_loss
                 if adversarial_on:
                     for p in disc.parameters():
                         p.requires_grad_(False)

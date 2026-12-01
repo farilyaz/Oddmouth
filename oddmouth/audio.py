@@ -78,3 +78,44 @@ def median_f0(x, max_frames=2000):
     loud = corr[:, 0] > np.percentile(corr[:, 0], 30)
     voiced = (strength > 0.6) & loud
     return float(np.median(SR / lag[voiced])) if voiced.any() else None
+
+
+# Fine-resolution spectra for vocoder training. The mel loss is too coarse to see
+# a comb of tones at multiples of the frame rate (SR / HOP, about 86 Hz), which a
+# frame-based vocoder can learn; these resolutions resolve it. Hops are chosen not
+# to line up with HOP.
+STFT_RESOLUTIONS = ((512, 120), (1024, 240), (2048, 480))
+
+
+def multi_resolution_stft_loss(fake, real, resolutions=STFT_RESOLUTIONS):
+    """Spectral convergence plus log-magnitude L1, averaged over resolutions. Waves are [B, N]."""
+    total = 0.0
+    for n_fft, hop in resolutions:
+        window = torch.hann_window(n_fft, device=fake.device)
+        f, r = (torch.stft(w, n_fft, hop, window=window, return_complex=True).abs().clamp_min(1e-5)
+                for w in (fake, real))
+        convergence = torch.linalg.norm(r - f, dim=(-2, -1)) / torch.linalg.norm(r, dim=(-2, -1)).clamp_min(1e-5)
+        total = total + convergence.mean() + F.l1_loss(f.log(), r.log())
+    return total / len(resolutions)
+
+
+def frame_rate_buzz_db(wave, harmonics=range(4, 60), segment=4096):
+    """How far the spectrum peaks at multiples of SR / HOP, in dB above nearby bins.
+
+    Real speech scores about 1 dB; a tonal frame-rate buzz scores much higher.
+    """
+    wave = wave.detach().float().flatten().cpu()
+    if wave.numel() < 2 * segment:
+        return float('nan')
+    window = torch.hann_window(segment)
+    spec = torch.stft(wave, segment, segment // 2, window=window, center=False,
+                      return_complex=True).abs().square().mean(-1)
+    bin_hz = SR / segment
+    peaks = []
+    for m in harmonics:
+        c = round(m * SR / HOP / bin_hz)
+        if c + 9 >= spec.numel():
+            break
+        nearby = torch.cat([spec[c - 8:c - 2], spec[c + 3:c + 9]]).median()
+        peaks.append(10 * math.log10(float(spec[c - 1:c + 2].max()) / max(float(nearby), 1e-20)))
+    return sum(peaks) / len(peaks) if peaks else float('nan')
