@@ -232,6 +232,8 @@ main {
 .about-dialog a { display: inline-block; margin-top: 10px; font-size: 14px; text-decoration: underline; text-underline-offset: 5px; }
 .about-dialog .maker { margin-top: 20px; color: var(--ink); }
 .about-dialog .maker a { display: inline; margin: 0; font-size: inherit; }
+.about-dialog .source-link { display: inline-flex; align-items: center; gap: 8px; }
+.about-dialog .source-link svg { width: 16px; height: 16px; }
 
 /* Mouth character */
 .living-mouth { overflow: visible; }
