@@ -28,6 +28,8 @@ To listen locally, put the downloaded files in `runs/acoustic/` and `runs/vocode
 
 ## Notes
 
+- `CONFIG` picks the model: `configs/oddsexyboi.json` (the 3-bit model, default) or `configs/oddmouth.json` (odddude). Each model resumes only its own checkpoints and backs up to its own private repository (`oddsexyboi-checkpoints` or `oddmouth-checkpoints`).
+
 - The notebook trains the acoustic model and the vocoder in parallel, one per GPU when two are available. Batches are larger than on a Mac (`training.cuda` in `configs/oddmouth.json`).
 - Log lines include `host_rss_mb` and `host_available_mb` (Linux), to diagnose a run that stops without an error.
 - Keep notebooks, datasets and outputs **private**. DailyTalk is not cleared for commercial use. Do not upload audio whose training rights are unclear.

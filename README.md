@@ -34,6 +34,15 @@ It learns one natural, conversational voice for narration and developer or socia
 | Training | Apple Silicon Mac at ~25% CPU, or a free cloud GPU ([kaggle/](kaggle/README.md)) |
 | Runtime | Python, or ONNX in the browser (in development) |
 
+## Models
+
+| Name | Weights | Status |
+|---|---|---|
+| **odddude** | 32-bit, ~63 MB as ONNX | First model; paused |
+| **oddsexyboi** | 3-bit (8-bit input and output layers), ~7 MB | Training from scratch with 3-bit weights |
+
+oddsexyboi uses the same network, but trains with its weights snapped to 3 bits (8 levels per group of 64), so the small model *is* the trained model rather than a compressed copy.
+
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/) and espeak-ng (`brew install espeak-ng`).
@@ -42,7 +51,7 @@ Requires [uv](https://docs.astral.sh/uv/) and espeak-ng (`brew install espeak-ng
 git clone https://github.com/farilyaz/Oddmouth.git && cd Oddmouth
 uv sync
 uv run python scripts/prepare_dailytalk.py                    # download and prepare the data
-uv run python scripts/train.py --stage vocoder  --minutes 60  # resumable; run as often as you like
+uv run python scripts/train.py --stage vocoder  --minutes 60  # odddude; add --config configs/oddsexyboi.json for the 3-bit model
 uv run python scripts/train.py --stage acoustic --minutes 60
 uv run python scripts/speak.py "Hey everyone, welcome back." --out outputs/hello.wav
 ```

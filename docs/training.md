@@ -79,3 +79,10 @@ Both real-data runs used the default 25% CPU share and saved local checkpoints. 
 ## Evaluation
 
 [`eval_prompts.tsv`](eval_prompts.tsv) lists fixed sentences for listening tests. Check intelligibility on unseen text, timing, pronunciation of numbers and names, and stability on long passages.
+
+## The 3-bit model (oddsexyboi)
+
+`configs/oddsexyboi.json` trains the same network with low-bit weights (`quantization` in the config, code in `oddmouth/quant.py`). After a short full-precision start (`start_step`: 5k acoustic, 10k vocoder steps), every forward and backward pass uses each weight matrix snapped to 3 bits: 8 evenly spaced levels per group of 64 values, with a 16-bit scale and offset per group. The optimizer updates a full-precision copy, and evaluations, `best.pt`, listening samples and exports all use the 3-bit weights. The input and output layers stay at 8 bits, because they measured as the most sensitive. Packed, the model is about 7 MB (4.1 MB acoustic, 3.0 MB vocoder).
+
+Rounding a finished full-precision model to 3 bits cost quality in our tests (held-out loss 1.890 to 2.066, vocoder mel error 0.098 to 0.264); training with the 3-bit weights from the start is meant to recover that. Whether it does is not measured yet.
+

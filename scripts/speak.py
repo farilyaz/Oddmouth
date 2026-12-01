@@ -17,6 +17,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from oddmouth.audio import SR  # noqa: E402
+from oddmouth.quant import bake  # noqa: E402
 from oddmouth.model import AcousticModel, Vocoder  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, VOCAB_SIZE, encode, phonemize  # noqa: E402
 
@@ -32,6 +33,8 @@ def load(path, build):
         raise ValueError(f'{path} uses a different symbol table')
     model = build(state['architecture'])
     model.load_state_dict(state['model'])
+    if state.get('quantization'):  # a low-bit model: use the weights it ships with
+        bake(model, state['quantization'], state['stage'])
     return model.eval(), state['step']
 
 

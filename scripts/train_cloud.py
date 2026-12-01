@@ -27,16 +27,16 @@ sys.path.insert(0, str(ROOT))
 STAGES = ('acoustic', 'vocoder')
 
 
-def run_tag(stage):
+def run_tag(config, stage):
     """The configured run for a stage; checkpoints from other runs are never resumed."""
-    return json.loads((ROOT / 'configs/oddmouth.json').read_text())['training'][stage].get('run')
+    return json.loads(Path(config).read_text())['training'][stage].get('run')
 
 
-def find_checkpoint(roots, stage):
+def find_checkpoint(roots, stage, config=ROOT / 'configs/oddmouth.json'):
     """The <stage>/last.pt of the configured run, under any of roots, with the most training steps."""
     import torch
     best, best_step = None, -1
-    tag = run_tag(stage)
+    tag = run_tag(config, stage)
     paths = [path for root in roots if root is not None and root.exists() for path in root.rglob('last.pt')]
     for path in paths:
         if path.parent.name != stage:
@@ -60,10 +60,17 @@ def main():
     parser.add_argument('--resume-from', type=Path, default=None, help='Folder searched for <stage>/last.pt')
     parser.add_argument('--stages', nargs='+', choices=STAGES, default=list(STAGES))
     parser.add_argument('--eval-every', type=int, default=2000, help='Steps between held-out evaluations and samples')
-    parser.add_argument('--backup-repo', default='oddmouth-checkpoints',
-                        help='Private Hugging Face model repository for backups (used when HF_TOKEN is set)')
+    parser.add_argument('--config', type=Path, default=ROOT / 'configs/oddmouth.json',
+                        help='Model config: configs/oddmouth.json (odddude) or configs/oddsexyboi.json (3-bit)')
+    parser.add_argument('--backup-repo', default=None,
+                        help='Private Hugging Face model repository for backups (used when HF_TOKEN is set); '
+                             'default: the config\'s backup_repo, else oddmouth-checkpoints')
     parser.add_argument('--backup-minutes', type=float, default=30.0, help='Minutes between checkpoint backups')
     args = parser.parse_args()
+    config = json.loads(args.config.read_text())
+    if args.backup_repo is None:
+        args.backup_repo = config.get('backup_repo', 'oddmouth-checkpoints')
+    print(f'model: {config.get("name", "odddude")}', flush=True)
 
     import torch
     gpus = torch.cuda.device_count()
@@ -87,7 +94,7 @@ def main():
         run = args.runs / stage
         run.mkdir(parents=True, exist_ok=True)
         if not (run / 'last.pt').exists():
-            source = find_checkpoint([args.resume_from, restored], stage)
+            source = find_checkpoint([args.resume_from, restored], stage, args.config)
             if source is not None:
                 shutil.copy2(source, run / 'last.pt')
                 if (source.parent / 'best.pt').exists():
@@ -98,7 +105,7 @@ def main():
         env = {**{k: v for k, v in os.environ.items() if k != 'HF_TOKEN'}, 'CUDA_VISIBLE_DEVICES': str(index % gpus), 'PYTHONUNBUFFERED': '1'}
         command = [sys.executable, '-u', str(ROOT / 'scripts/train.py'), '--stage', stage,
                    '--device', 'cuda', '--cpu-share', str(round(1 / len(args.stages), 2)),
-                   '--minutes', str(args.hours * 60), '--run', str(run), '--data', str(args.data),
+                   '--minutes', str(args.hours * 60), '--run', str(run), '--data', str(args.data), '--config', str(args.config),
                    '--log-every', '100', '--eval-every', str(args.eval_every)]
         process = subprocess.Popen(command, cwd=ROOT, env=env, text=True,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

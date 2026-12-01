@@ -29,6 +29,7 @@ from oddmouth.audio import HOP, SR, frame_rate_buzz_db, mel_spectrogram, multi_r
 from oddmouth.data import collate, frame_batches, load_acoustic, load_waves  # noqa: E402
 from oddmouth.model import AcousticModel, Discriminators, Vocoder, count  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, VOCAB_SIZE  # noqa: E402
+from oddmouth.quant import LowBitWeights, bake  # noqa: E402
 from oddmouth.throttle import CpuLimiter, limit_threads  # noqa: E402
 
 
@@ -221,10 +222,15 @@ def main():
     optimizer_to(optimizer, device)
     if disc is not None:
         optimizer_to(d_optimizer, device)
+    # Low-bit models (configs with a "quantization" section) train with low-bit weights in every
+    # forward and backward pass after a short full-precision start; see oddmouth/quant.py.
+    quantization = cfg.get('quantization')
+    lowbit = LowBitWeights(model, quantization, args.stage) if quantization else None
+    lowbit_from = quantization['start_step'][args.stage] if quantization else 0
 
     def checkpoint(path=ckpt_path):
         state = {'stage': args.stage, 'architecture': arch, 'symbol_version': SYMBOL_VERSION, 'run': run_tag,
-                 'best_metric': best_metric,
+                 'best_metric': best_metric, 'model_name': cfg.get('name'), 'quantization': quantization,
                  'model': model.state_dict(), 'optimizer': optimizer.state_dict(),
                  'scheduler': scheduler.state_dict(), 'step': step, 'epoch': epoch, 'cursor': cursor,
                  'torch_rng': torch.get_rng_state(), 'python_rng': random.getstate(),
@@ -239,6 +245,8 @@ def main():
     @torch.no_grad()
     def evaluate():
         model.eval()
+        if lowbit is not None and step >= lowbit_from:
+            lowbit.apply()  # measure the low-bit model that would ship
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(2026)
             if args.stage == 'acoustic':
@@ -255,8 +263,11 @@ def main():
                     mel, _ = model.synthesize(sample['tokens'][None].long().to(device),
                                               torch.tensor([len(sample['tokens'])], device=device),
                                               steps=cfg['training']['synthesis_flow_steps'])
+                    vocoder_state = torch.load(vocoder_ckpt, map_location='cpu', weights_only=False)
                     vocoder = Vocoder(arch)
-                    vocoder.load_state_dict(torch.load(vocoder_ckpt, map_location='cpu', weights_only=False)['model'])
+                    vocoder.load_state_dict(vocoder_state['model'])
+                    if vocoder_state.get('quantization'):
+                        bake(vocoder, vocoder_state['quantization'], 'vocoder')
                     write_wav(run / 'samples' / f'step-{step:07d}.wav', vocoder.eval()(mel.cpu())[0, 0])
             else:
                 errors, buzz = [], []
@@ -269,6 +280,8 @@ def main():
                         write_wav(run / 'samples' / f'step-{step:07d}-{i}.wav', fake[0])
                 # eval_buzz_db: tone peaks at multiples of the frame rate; real speech is about 1-2 dB.
                 result = {'eval_mel_l1': float(np.mean(errors)), 'eval_buzz_db': float(np.nanmean(buzz))}
+        if lowbit is not None:
+            lowbit.restore()
         model.train()
         return result
 
@@ -306,10 +319,14 @@ def main():
                 cursor += 1
                 batch = collate(items, device)
                 mark('collate')
+                if lowbit is not None and step >= lowbit_from:
+                    lowbit.apply()
                 loss, parts = model.losses(*batch, profile=timings if args.profile else None)
                 mark('forward_including_alignment')
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
+                if lowbit is not None:
+                    lowbit.restore()  # gradients now update the full-precision weights
                 mark('backward')
                 grad = torch.nn.utils.clip_grad_norm_(model.parameters(), stage_cfg['gradient_clip_norm'])
                 optimizer.step()
@@ -326,6 +343,8 @@ def main():
                 mel = torch.stack(mels).to(device)
                 real = torch.stack(reals)[:, None].to(device)
                 mark('collate')
+                if lowbit is not None and step >= lowbit_from:
+                    lowbit.apply()
                 fake = model(mel)
                 adversarial_on = step >= stage_cfg['adversarial_start_step']
                 parts = {}
@@ -355,6 +374,8 @@ def main():
                 mark('forward_and_discriminator')
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
+                if lowbit is not None:
+                    lowbit.restore()  # gradients now update the full-precision weights
                 mark('backward')
                 grad = torch.nn.utils.clip_grad_norm_(model.parameters(), stage_cfg['gradient_clip_norm'])
                 optimizer.step()
@@ -400,6 +421,8 @@ def main():
         print('interrupted; saving checkpoint', flush=True)
     if stopping:
         print('Stop requested; saving at the update boundary', flush=True)
+    if lowbit is not None:
+        lowbit.restore()
     checkpoint()
     elapsed = time.monotonic() - began
     print(json.dumps({'saved': str(ckpt_path), 'step': step, 'elapsed_minutes': elapsed / 60}), flush=True)
