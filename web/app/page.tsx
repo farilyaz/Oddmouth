@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Mouth from './mouth';
 import SpeakingMouth from './speaking-mouth';
 import animation from '../demo/lip-sync.json';
@@ -85,40 +85,66 @@ export default function Home() {
   }
 
 
+  const progress = duration ? Math.min(100, time / duration * 100) : 0;
+  const status = error || generating || (editedAudio.processing ? 'Applying audio settings…' : voice
+    ? `Local model · ${Math.round(voice.acousticStep / 1000)}k / ${Math.round(voice.vocoderStep / 1000)}k steps · still training`
+    : 'Plays a sample until in-browser generation is ready.');
+
   return (
     <div className="site">
       <header className="header">
         <a className="brand" href="/" aria-label="Oddmouth home">oddmouth</a>
-        <nav className="nav-links" aria-label="Main navigation">{process.env.NODE_ENV === 'development' && <a className="nav-link" href="/training/">Test voice</a>}<a className="nav-link" href="https://github.com/farilyaz/Oddmouth" target="_blank" rel="noreferrer">GitHub</a><button className="about-button" onClick={() => about.current?.showModal()}>About</button></nav>
+        <nav className="nav-links" aria-label="Main navigation">
+          {process.env.NODE_ENV === 'development' && <a className="nav-link" href="/training/">Test voice</a>}
+          <a className="nav-link" href="https://github.com/farilyaz/Oddmouth" target="_blank" rel="noreferrer">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" /></svg>
+            GitHub
+          </a>
+          <button className="nav-link" onClick={() => about.current?.showModal()}>
+            About
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
+          </button>
+        </nav>
       </header>
 
       <main>
         <div className="workspace">
-          <div className="hero"><div className="intro"><h1>Free text to speech<span>for stories, scripts, and everyday ideas.</span></h1></div>
-          <div className={`character ${playing ? 'speaking' : ''}`}>
-            <SpeakingMouth audio={audio} cues={cues} playing={playing} time={time} duration={duration} editing={editing} sourceRate={editedAudio.speed} /><Mouth className="still-mouth" />
-          </div></div>
+          <div className="hero">
+            <div className={`character ${playing ? 'speaking' : ''}`}>
+              <SpeakingMouth audio={audio} cues={cues} playing={playing} time={time} duration={duration} editing={editing} sourceRate={editedAudio.speed} /><Mouth className="still-mouth" />
+            </div>
+            <h1>type it. hear it.</h1>
+            <p className="tagline">Free, open-source text to speech.</p>
+          </div>
 
-          <section className="studio" aria-label="Text to speech">
-            <div className="editor">
-              <div className="editor-top"><label htmlFor="words">Your text</label></div>
-              <textarea onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} id="words" value={text} maxLength={1000} onChange={event => setText(event.target.value)} placeholder="Give me something to say." spellCheck={false} />
-              <div className="editor-bottom"><span>{text.length.toLocaleString()} / 1,000</span><button className="generate-button" onClick={generate} disabled={!text.trim() || editedAudio.processing || Boolean(generating)} aria-describedby="demo-note"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 8v4m5-8v12m5-10v8m4-6v4" /></svg>{generating ? 'Working…' : 'Generate'}</button></div>
-            </div>
-            <div className="player">
+          <section className={`studio ${more ? 'with-options' : ''}`} aria-label="Text to speech">
+            <label className="sr-only" htmlFor="words">Text to speak</label>
+            <textarea onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} id="words" value={text} maxLength={1000} onChange={event => setText(event.target.value)} placeholder="Give me something to say." spellCheck={false} />
+            {text.length > 800 && <span className="counter">{text.length.toLocaleString()} / 1,000</span>}
+
+            <div className="controls">
               <button className="play" onClick={playPause} aria-label={playing ? 'Pause audio' : 'Play audio'}>
-                {playing ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg> : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5a1 1 0 0 1 1.5-.87l10 6.5a1 1 0 0 1 0 1.74l-10 6.5A1 1 0 0 1 8 18.5z" /></svg>}
+                {playing ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" /><rect x="14" y="5" width="4" height="14" rx="1.5" /></svg> : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5a1 1 0 0 1 1.5-.87l10 6.5a1 1 0 0 1 0 1.74l-10 6.5A1 1 0 0 1 8 18.5z" /></svg>}
               </button>
-              <div className="track"><span className="track-label">{playing ? 'Speaking' : 'Voice preview'}<span className="time">{clock(time)} / {clock(duration)}</span></span><input type="range" min="0" max={duration} step="0.01" value={time} aria-label="Seek audio" aria-valuetext={`${clock(time)} of ${clock(duration)}`} style={{ background: `linear-gradient(to right, #111 ${time / duration * 100}%, #e5e5e5 ${time / duration * 100}%)` }} onChange={event => { const value = Number(event.target.value); if (audio.current) audio.current.currentTime = value; setTime(value); }} /></div>
-              <a className="download" href={editedAudio.url} download="oddmouth-audio.wav" aria-label="Download audio WAV" aria-disabled={editedAudio.processing} onClick={event => { if (editedAudio.processing) event.preventDefault(); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" /></svg><span>Download</span></a>
+              <div className="track">
+                <input type="range" min="0" max={duration} step="0.01" value={time} aria-label="Seek audio" aria-valuetext={`${clock(time)} of ${clock(duration)}`} style={{ '--progress': `${progress}%` } as CSSProperties} onChange={event => { const value = Number(event.target.value); if (audio.current) audio.current.currentTime = value; setTime(value); }} />
+                <span className="time">{clock(time)} / {clock(duration)}</span>
+              </div>
+              <button className="icon-button" aria-label="Audio settings" aria-expanded={more} aria-controls="audio-options" onClick={() => setMore(!more)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+              </button>
+              <a className="icon-button" href={editedAudio.url} download="oddmouth-audio.wav" aria-label="Download audio WAV" aria-disabled={editedAudio.processing} onClick={event => { if (editedAudio.processing) event.preventDefault(); }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14" /></svg>
+              </a>
+              <button className={`speak-button ${generating ? 'busy' : ''}`} onClick={generate} disabled={!text.trim() || editedAudio.processing || Boolean(generating)} aria-describedby="status">
+                {generating ? 'Speaking…' : 'Speak'}
+              </button>
             </div>
-            <div className="more-row"><button className="more-button" aria-expanded={more} aria-controls="audio-options" onClick={() => setMore(!more)}>More<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button></div>
-            {more && <AudioOptions settings={settings} onChange={setSettings} />}
-            <audio ref={audio} src={editedAudio.url} preload="metadata" onPlay={() => setPlaying(true)} onPause={event => { setPlaying(false); setTime(event.currentTarget.currentTime); }} onEnded={event => { setPlaying(false); setTime(event.currentTarget.currentTime); }} onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); void editedAudio.loaded(event.currentTarget); }} onError={() => setError(speech ? 'The generated audio couldn’t play. Try generating again.' : 'The sample couldn’t load. Please refresh and try again.')} />
+
+            <div className="options-drawer" inert={!more}><div><AudioOptions settings={settings} onChange={setSettings} /></div></div>
+            <audio ref={audio} src={editedAudio.url} preload="metadata" onPlay={() => setPlaying(true)} onPause={event => { setPlaying(false); setTime(event.currentTarget.currentTime); }} onEnded={event => { setPlaying(false); setTime(event.currentTarget.currentTime); }} onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); void editedAudio.loaded(event.currentTarget); }} onError={() => setError(speech ? 'The generated audio couldn’t play. Try generating again.' : 'The sample couldn’t load. Refresh and try again.')} />
           </section>
-          <p id="demo-note" className="demo-note" role="status">{error || generating || (editedAudio.processing ? 'Applying audio settings...' : voice
-              ? `Speaking with the local checkpoint: acoustic ${voice.acousticStep.toLocaleString()} · vocoder ${voice.vocoderStep.toLocaleString()} steps. Still training, so expect rough audio.`
-              : 'Plays a sample until custom generation is ready.')}</p>
+          <p id="status" className={`status ${error ? 'error' : ''}`} role="status">{status}</p>
         </div>
       </main>
 

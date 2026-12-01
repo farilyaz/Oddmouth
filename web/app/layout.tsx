@@ -7,6 +7,10 @@ const playful = localFont({
   src: '../node_modules/@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2',
   variable: '--font-playful', weight: '400 800', display: 'swap',
 });
+const hand = localFont({
+  src: '../node_modules/@fontsource/just-me-again-down-here/files/just-me-again-down-here-latin-400-normal.woff2',
+  variable: '--font-hand', weight: '400', display: 'swap',
+});
 const readable = localFont({
   src: '../node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2',
   variable: '--font-body', weight: '200 1000', display: 'swap',
@@ -48,7 +52,7 @@ const structuredData = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={`${playful.variable} ${readable.variable}`}><body>
+  return <html lang="en" className={`${playful.variable} ${hand.variable} ${readable.variable}`}><body>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
     {children}
   </body></html>;
