@@ -24,7 +24,7 @@ def quantize(weight, bits, group):
     groups = F.pad(flat, (0, pad)).reshape(-1, group)
     low, high = groups.min(1, keepdim=True).values, groups.max(1, keepdim=True).values
     # Scale and offset are stored as fp16, so round them the same way here.
-    scale = ((high - low) / (2 ** bits - 1)).clamp_min(1e-8).half().float()
+    scale = ((high - low) / (2 ** bits - 1)).clamp_min(2 ** -24).half().float()
     low = low.half().float()
     codes = ((groups - low) / scale).round().clamp(0, 2 ** bits - 1)
     return (codes * scale + low).reshape(-1)[:flat.numel()].reshape(weight.shape).to(weight.dtype)

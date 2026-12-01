@@ -60,6 +60,7 @@ def main():
     parser.add_argument('--resume-from', type=Path, default=None, help='Folder searched for <stage>/last.pt')
     parser.add_argument('--stages', nargs='+', choices=STAGES, default=list(STAGES))
     parser.add_argument('--eval-every', type=int, default=2000, help='Steps between held-out evaluations and samples')
+    parser.add_argument('--seed', type=int, default=17, help='Initialization and sampling seed for both stages')
     parser.add_argument('--config', type=Path, default=ROOT / 'configs/oddmouth.json',
                         help='Model config: configs/oddmouth.json (odddude) or configs/oddsexyboi.json (3-bit)')
     parser.add_argument('--backup-repo', default=None,
@@ -106,7 +107,7 @@ def main():
         command = [sys.executable, '-u', str(ROOT / 'scripts/train.py'), '--stage', stage,
                    '--device', 'cuda', '--cpu-share', str(round(1 / len(args.stages), 2)),
                    '--minutes', str(args.hours * 60), '--run', str(run), '--data', str(args.data), '--config', str(args.config),
-                   '--log-every', '100', '--eval-every', str(args.eval_every)]
+                   '--log-every', '100', '--eval-every', str(args.eval_every), '--seed', str(args.seed)]
         process = subprocess.Popen(command, cwd=ROOT, env=env, text=True,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         thread = threading.Thread(target=stream, args=(stage, process), daemon=True)

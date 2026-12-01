@@ -1,8 +1,10 @@
 """Export a checkpoint pair for the loopback-only browser training review."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 
@@ -84,10 +86,12 @@ def main():
     parser.add_argument('--acoustic', type=Path, default=ROOT / 'runs/acoustic/last.pt')
     parser.add_argument('--vocoder', type=Path, default=ROOT / 'runs/vocoder/last.pt')
     parser.add_argument('--review-id', required=True)
+    parser.add_argument('--config', type=Path, default=ROOT / 'configs/oddmouth.json')
+    parser.add_argument('--gzip', action='store_true', help='Serve losslessly compressed ONNX assets')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]+', args.review_id):
         parser.error('Review ID must use letters, digits, dashes or underscores')
-    config = json.loads((ROOT / 'configs/oddmouth.json').read_text())
+    config = json.loads(args.config.read_text())
     limit_threads(config['cpu_share'])
     # Use decomposed attention operators instead of PyTorch's inference-only fused path.
     torch.backends.mha.set_fastpath_enabled(False)
@@ -107,12 +111,12 @@ def main():
     frame_axis = {1: 'frames'}
     tokens_axis = {1: 'tokens'}
     frames = torch.randn(1, 27, MELS)
-    check_frames = torch.randn(1, 49, MELS)
+    check_frames = torch.randn(1, 48, MELS)
     width = acoustic.decoder_width
     tokens = torch.randint(3, VOCAB_SIZE, (1, 41))
     encoder = TextEncoder(acoustic)
     flow = FlowStep(acoustic)
-    check_flow = (check_frames, check_frames, torch.randn(1, 49, width), torch.tensor([.5]))
+    check_flow = (check_frames, check_frames, torch.randn(1, 48, width), torch.tensor([.5]))
     expected = (*encoder(tokens), flow(*check_flow))
     for block in (*acoustic.encoder, *acoustic.decoder):
         block.attn = ExportAttention(block.attn)
@@ -133,11 +137,17 @@ def main():
         export(vocoder, (frames.transpose(1, 2).contiguous(),),
                (check_frames.transpose(1, 2).contiguous(),), folder / 'vocoder.onnx',
                ['mel'], ['wave'], {'mel': {2: 'frames'}, 'wave': {2: 'samples'}})
+        if args.gzip:
+            for graph in folder.glob('*.onnx'):
+                with graph.open('rb') as source, gzip.open(graph.with_suffix('.onnx.gz'), 'wb') as compressed:
+                    shutil.copyfileobj(source, compressed)
+                graph.unlink()
         (folder / 'model.json').write_text(json.dumps({
             'acousticStep': acoustic_step, 'vocoderStep': vocoder_step,
             'sampleRate': SR, 'melMean': acoustic.mel_mean.tolist(), 'melStd': acoustic.mel_std.tolist(),
             'symbols': INDEX, 'blank': BLANK, 'unknown': UNK,
             'steps': config['training']['synthesis_flow_steps'],
+            'gzip': args.gzip,
         }))
         folder.rename(target)
     print(f'Exported and checked ONNX graphs at {target}')

@@ -135,6 +135,11 @@ class AcousticModel(nn.Module):
         self.time = nn.Sequential(nn.Linear(a['time_width'], f), nn.SiLU(), nn.Linear(f, f))
         self.decoder = nn.ModuleList([Block(f, a['decoder_heads'], a['decoder_ffn'], 7, dropout)
                                       for _ in range(a['decoder_layers'])])
+        self.multirate = a.get('multirate_flow', False)
+        if self.multirate:
+            self.pack_frames = nn.Linear(2 * f, f)
+            self.unpack_frames = nn.Linear(f, 2 * f)
+            self.detail = ConvNeXtBlock(f, f * 2, 0.1)
         self.decoder_norm = nn.LayerNorm(f)
         self.decoder_out = nn.Linear(f, MELS)
         # Training-set mel statistics; set before training, saved in checkpoints.
@@ -152,8 +157,18 @@ class AcousticModel(nn.Module):
         h = self.decoder_in(torch.cat([x_t, mu_y], -1)) + cond_y
         h = h + self.time(time_embedding(t, self.time_width))[:, None]
         h = h + sinusoid(x_t.shape[1], self.decoder_width, x_t.device)
+        mask = frame_mask
+        if self.multirate:
+            detail = h * frame_mask[..., None]
+            odd = F.pad(detail, (0, 0, 0, 1))[:, 1::2]
+            h = self.pack_frames(torch.cat([detail[:, ::2], odd], -1))
+            mask = frame_mask[:, ::2]
         for block in self.decoder:
-            h = block(h, frame_mask)
+            h = block(h, mask)
+        if self.multirate:
+            h = self.unpack_frames(h).reshape(h.shape[0], -1, self.decoder_width)
+            h = (h[:, :detail.shape[1]] + detail) * frame_mask[..., None]
+            h = self.detail(h.transpose(1, 2)).transpose(1, 2)
         return self.decoder_out(self.decoder_norm(h)) * frame_mask[..., None]
 
     def normalize(self, mel):  # [B, 80, T] log mel -> [B, T, 80] normalized
@@ -243,6 +258,45 @@ class InverseSTFT(nn.Module):
         return wave[..., start:end] / envelope[..., start:end].clamp_min(1e-3)
 
 
+class FactorizedInverseSTFT(nn.Module):
+    """Exact 1024-point inverse via two radix-32 transforms and overlap-add."""
+
+    def __init__(self):
+        super().__init__()
+        radix = 32
+        indices = torch.arange(radix, dtype=torch.float64)
+        angle = 2 * math.pi * indices[:, None] * indices[None]
+        for name, divisor in (('dft', radix), ('twiddle', FFT)):
+            self.register_buffer(f'{name}_cos', (angle / divisor).cos().float(), persistent=False)
+            self.register_buffer(f'{name}_sin', (angle / divisor).sin().float(), persistent=False)
+        self.register_buffer('window', torch.hann_window(FFT), persistent=False)
+
+    def overlap(self, frames):
+        quarters = frames.reshape(frames.shape[0], frames.shape[1], FFT // HOP, HOP)
+        return sum(F.pad(quarters[..., index, :], (0, 0, index, FFT // HOP - 1 - index))
+                   for index in range(FFT // HOP)).flatten(-2)
+
+    def forward(self, real, imag):
+        # Complete the Hermitian spectrum. DC and Nyquist have zero imaginary part.
+        real = torch.cat([real, real[:, 1:-1].flip((1,))], 1)
+        interior = imag[:, 1:-1]
+        zero = torch.zeros_like(imag[:, :1])
+        imag = torch.cat([zero, interior, zero, -interior.flip((1,))], 1)
+        batch, _, count = real.shape
+        real = real.transpose(1, 2).reshape(batch, count, 32, 32).transpose(-1, -2)
+        imag = imag.transpose(1, 2).reshape(batch, count, 32, 32).transpose(-1, -2)
+        r = real @ self.dft_cos - imag @ self.dft_sin
+        i = real @ self.dft_sin + imag @ self.dft_cos
+        r, i = r * self.twiddle_cos - i * self.twiddle_sin, r * self.twiddle_sin + i * self.twiddle_cos
+        frames = (r.transpose(-1, -2) @ self.dft_cos - i.transpose(-1, -2) @ self.dft_sin)
+        frames = frames.transpose(-1, -2).flatten(-2) * (self.window / FFT)
+        wave = self.overlap(frames)
+        envelope = self.overlap(torch.ones_like(frames[:, :, :1]) * self.window.square())
+        start = (FFT - HOP) // 2
+        end = start + count * HOP
+        return (wave[:, start:end] / envelope[:, start:end].clamp_min(1e-3))[:, None]
+
+
 class ConvNeXtBlock(nn.Module):
     def __init__(self, width, ffn, layer_scale):
         super().__init__()
@@ -266,8 +320,10 @@ class Vocoder(nn.Module):
         self.norm = nn.LayerNorm(width)
         self.blocks = nn.ModuleList([ConvNeXtBlock(width, a['vocoder_ffn'], 1 / layers) for _ in range(layers)])
         self.final_norm = nn.LayerNorm(width)
-        self.head = nn.Linear(width, FFT + 2)
-        self.istft = InverseSTFT()
+        rank = a.get('vocoder_head_rank')
+        self.head = (nn.Sequential(nn.Linear(width, rank, bias=False), nn.Linear(rank, FFT + 2))
+                     if rank else nn.Linear(width, FFT + 2))
+        self.istft = FactorizedInverseSTFT() if a.get('factorized_istft') else InverseSTFT()
 
     def forward(self, mel):
         x = self.norm(self.embed(mel).transpose(1, 2)).transpose(1, 2)

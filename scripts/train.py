@@ -213,6 +213,8 @@ def main():
             d_scheduler.load_state_dict(state['d_scheduler'])
         step, epoch, cursor = state['step'], state['epoch'], state['cursor']
         torch.set_rng_state(state['torch_rng'])
+        if device.type == 'cuda' and state.get('cuda_rng') is not None:
+            torch.cuda.set_rng_state(state['cuda_rng'], device)
         random.setstate(state['python_rng'])
         del state
         print(f'resumed {args.stage} at step {step}', flush=True)
@@ -237,6 +239,8 @@ def main():
                  'data': {'hf_repo': manifest['hf_repo'], 'hf_revision': manifest['hf_revision']},
                  'saved_utc': datetime.now(timezone.utc).isoformat(),
                  'initialization': 'random; no pretrained weights'}
+        if device.type == 'cuda':
+            state['cuda_rng'] = torch.cuda.get_rng_state(device)
         if disc is not None:
             state.update(discriminators=disc.state_dict(), d_optimizer=d_optimizer.state_dict(),
                          d_scheduler=d_scheduler.state_dict())
@@ -247,7 +251,7 @@ def main():
         model.eval()
         if lowbit is not None and step >= lowbit_from:
             lowbit.apply()  # measure the low-bit model that would ship
-        with torch.random.fork_rng(devices=[]):
+        with torch.random.fork_rng(devices=[device] if device.type == 'cuda' else []):
             torch.manual_seed(2026)
             if args.stage == 'acoustic':
                 losses = []
@@ -407,7 +411,7 @@ def main():
                 result = {'step': step, **evaluate()}
                 # best.pt keeps the checkpoint that does best on held-out clips.
                 metric = result['eval_loss' if args.stage == 'acoustic' else 'eval_mel_l1']
-                if metric < best_metric:
+                if (lowbit is None or step > lowbit_from) and math.isfinite(metric) and metric < best_metric:
                     best_metric = metric
                     checkpoint(run / 'best.pt')
                     result['saved_best'] = True

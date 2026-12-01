@@ -12,6 +12,7 @@ type Model = {
   steps: number;
   melMean: number[];
   melStd: number[];
+  gzip?: boolean;
 };
 
 type Sessions = [InferenceSession, InferenceSession, InferenceSession];
@@ -32,9 +33,12 @@ async function load(id: string) {
   const sessions: InferenceSession[] = [];
   try {
     for (const file of ['text', 'flow', 'vocoder']) {
-      const graph = await fetch(base + file + '.onnx', { cache: 'no-cache' });
+      const graph = await fetch(base + file + (config.gzip ? '.onnx.gz' : '.onnx'), { cache: 'no-cache' });
       if (!graph.ok) throw new Error('Couldn’t load the voice model.');
-      sessions.push(await InferenceSession.create(await graph.arrayBuffer(), {
+      const bytes = config.gzip && graph.body
+        ? await new Response(graph.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+        : await graph.arrayBuffer();
+      sessions.push(await InferenceSession.create(bytes, {
         executionProviders: ['wasm'],
       }));
     }

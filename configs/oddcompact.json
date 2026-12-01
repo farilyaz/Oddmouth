@@ -1,0 +1,129 @@
+{
+  "name": "oddcompact",
+  "backup_repo": "oddcompact-checkpoints",
+  "parameter_limit": 15000000,
+  "audio": {
+    "sample_rate": 22050,
+    "mel_bins": 80,
+    "hop_length": 256,
+    "fft_size": 1024,
+    "fmax": 8000,
+    "mel_feature_bytes_per_value": 2
+  },
+  "data_source": {
+    "name": "DailyTalk (male speaker)",
+    "hf_repo": "innovationm-ai/dailytalk-male",
+    "hf_revision": "418c08304186f713068b9f6d0215cadfbf5dd148",
+    "files": [
+      "data/train-00000-of-00004.parquet",
+      "data/train-00001-of-00004.parquet",
+      "data/train-00002-of-00004.parquet",
+      "data/train-00003-of-00004.parquet"
+    ],
+    "original_dataset": "https://github.com/keonlee9420/DailyTalk",
+    "original_license": "CC-BY-SA-4.0 (authors: for academic use); dialogue text from DailyDialog, CC-BY-NC-SA-4.0",
+    "eval_clips": 150
+  },
+  "architecture": {
+    "text_width": 160,
+    "text_layers": 3,
+    "text_heads": 2,
+    "text_ffn": 480,
+    "duration_width": 128,
+    "decoder_width": 192,
+    "decoder_layers": 5,
+    "decoder_heads": 4,
+    "decoder_ffn": 512,
+    "time_width": 128,
+    "vocoder_width": 256,
+    "vocoder_layers": 6,
+    "vocoder_ffn": 640,
+    "multirate_flow": true,
+    "vocoder_head_rank": 128,
+    "factorized_istft": true
+  },
+  "training": {
+    "device": "mps",
+    "dtype": "float32",
+    "acoustic": {
+      "batch_frames": 1024,
+      "max_batch": 4,
+      "learning_rate": 0.0002,
+      "warmup_steps": 1000,
+      "total_steps": 200000,
+      "dropout": 0.1,
+      "run": "oddcompact-v1",
+      "weight_decay": 0.01,
+      "gradient_clip_norm": 1.0
+    },
+    "vocoder": {
+      "batch_size": 4,
+      "segment_frames": 32,
+      "learning_rate": 0.0002,
+      "betas": [
+        0.8,
+        0.99
+      ],
+      "total_steps": 400000,
+      "mel_loss_weight": 45,
+      "feature_matching_weight": 2,
+      "stft_loss_weight": 2.5,
+      "adversarial_start_step": 2000,
+      "gradient_clip_norm": 10.0,
+      "run": "oddcompact-v1"
+    },
+    "synthesis_flow_steps": 8,
+    "stages_run_in_separate_processes": true,
+    "checkpoint_every_minutes": 10,
+    "cuda": {
+      "acoustic": {
+        "batch_frames": 8192,
+        "max_batch": 32
+      },
+      "vocoder": {
+        "batch_size": 16
+      }
+    }
+  },
+  "storage": {
+    "max_download_chunk_bytes": 1000000000,
+    "managed_data_cache_bytes": 1000000000,
+    "vocoder_wave_fraction": 0.2,
+    "minimum_free_disk_bytes": 5000000000
+  },
+  "training_scope": {
+    "initialization": "random_for_all_deployed_neural_components",
+    "speaker_count": 1,
+    "emotion_controls": false,
+    "pretrained_tts_weights": false,
+    "teacher_distillation": false,
+    "other_speaker_training_audio": false
+  },
+  "cpu_share": 0.25,
+  "quantization": {
+    "bits": 4,
+    "group": 64,
+    "keep_bits": 8,
+    "keep": {
+      "acoustic": [
+        "embedding",
+        "to_mu",
+        "to_cond",
+        "decoder_in",
+        "decoder_out",
+        "duration",
+        "time.",
+        "pack_frames",
+        "unpack_frames"
+      ],
+      "vocoder": [
+        "embed",
+        "head"
+      ]
+    },
+    "start_step": {
+      "acoustic": 5000,
+      "vocoder": 10000
+    }
+  }
+}

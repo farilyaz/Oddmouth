@@ -9,7 +9,7 @@ import torch.nn.functional as F
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from oddmouth.audio import HOP, mel_spectrogram
-from oddmouth.model import (AcousticModel, Discriminators, InverseSTFT, Vocoder,
+from oddmouth.model import (AcousticModel, Discriminators, FactorizedInverseSTFT, InverseSTFT, Vocoder,
                             count, monotonic_alignment, path_from_durations, sequence_mask)
 from oddmouth.text import VOCAB_SIZE, encode, BLANK
 
@@ -34,6 +34,20 @@ class ModelTest(unittest.TestCase):
         spec = torch.stft(padded, 1024, 256, 1024, torch.hann_window(1024), center=False, return_complex=True)
         y = InverseSTFT()(spec.real, spec.imag)[:, 0]
         self.assertLess((y - x).abs().max().item(), 1e-4)
+        torch.testing.assert_close(FactorizedInverseSTFT()(spec.real, spec.imag)[:, 0],
+                                   x, atol=1e-6, rtol=1e-5)
+
+    def test_multirate_ignores_padding_for_odd_frame_count(self):
+        cfg = json.loads((ROOT / 'configs/oddcompact.json').read_text())
+        model = AcousticModel(cfg['architecture'], VOCAB_SIZE).eval()
+        inputs = (torch.randn(1, 7, 80), torch.randn(1, 7, 80),
+                  torch.randn(1, 7, model.decoder_width))
+        with torch.no_grad():
+            base = model.velocity(*inputs, torch.zeros(1), torch.ones(1, 7, dtype=torch.bool))
+            extended = [F.pad(x, (0, 0, 0, 4), value=20.) for x in inputs]
+            padded = model.velocity(*extended, torch.zeros(1), sequence_mask(torch.tensor([7]), 11))
+        torch.testing.assert_close(padded[:, :7], base)
+        self.assertEqual(padded[:, 7:].abs().sum().item(), 0)
 
     def test_mel_frames_match_samples(self):
         self.assertEqual(mel_spectrogram(torch.zeros(HOP * 37)).shape, (1, 80, 37))

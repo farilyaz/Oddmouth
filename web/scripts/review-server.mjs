@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../../outputs/training-review/', import.meta
 createServer(async (req, res) => {
   const path = req.url?.split('?')[0] ?? '';
   const runtimeAsset = /^\/runtime\/(ort-wasm-simd-threaded\.(?:mjs|wasm))$/.exec(path);
-  const reviewAsset = /^\/(?:index\.json|[a-zA-Z0-9_-]+\/(?:[1-3]-(?:reference|output)\.wav|model\/(?:model\.json|(?:text|flow|vocoder)\.onnx)))$/.test(path);
+  const reviewAsset = /^\/(?:index\.json|[a-zA-Z0-9_-]+\/(?:[1-3]-(?:reference|output)\.wav|model\/(?:model\.json|(?:text|flow|vocoder)\.onnx(?:\.gz)?)))$/.test(path);
   if (!['GET', 'HEAD'].includes(req.method) || (!runtimeAsset && !reviewAsset)) {
     res.writeHead(404).end();
     return;

@@ -12,6 +12,9 @@ SETTINGS = {'bits': 3, 'group': 64, 'keep_bits': 8, 'keep': {'test': ['1.']}}
 
 
 class QuantTest(unittest.TestCase):
+    def test_constant_group_quantizes_to_finite_values(self):
+        torch.testing.assert_close(quantize(torch.zeros(63), 4, 64), torch.zeros(63))
+
     def test_each_group_uses_at_most_eight_levels(self):
         torch.manual_seed(0)
         w = torch.randn(32, 128)

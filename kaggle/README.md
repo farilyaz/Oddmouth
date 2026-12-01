@@ -1,5 +1,7 @@
 # Training on Kaggle
 
+For the smaller multirate model, use the two-hour [OddCompact pilot](oddcompact-pilot.ipynb). The [research protocol](../docs/compact-research.md) describes the model, measurements and controls.
+
 [`oddmouth-train.ipynb`](oddmouth-train.ipynb) trains both models on a free Kaggle GPU. Kaggle currently offers about 30 GPU hours a week, with sessions of up to 12 hours. Kaggle keeps a version's output only if it finishes, so set up the backup below to keep checkpoints from a session that is stopped.
 
 ## One-time setup
