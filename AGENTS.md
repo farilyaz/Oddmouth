@@ -1,6 +1,6 @@
 # Oddmouth: instructions for coding agents
 
-- Repository: https://github.com/farzeenilyaszargar/oddmouth. Commit and push after every completed update; report a push failure explicitly.
+- Repository: https://github.com/farilyaz/Oddmouth. Commit and push after every completed update; report a push failure explicitly.
 - Keep claims honest: separate research from measured results. Never claim voice quality, speed or a trained model without evidence.
 - Never commit audio, prepared features, checkpoints, model weights or secrets (`data/`, `runs/`, `weights/`, `outputs/` are ignored).
 - Downloads: only when needed, at most 1,000,000,000 bytes per chunk. Stream sources and keep prepared data within the 1 GB managed cache (`oddmouth/cache.py`).

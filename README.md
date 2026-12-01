@@ -17,7 +17,7 @@ Requirements: macOS on Apple Silicon (Linux and CPU also work, more slowly), [uv
 
 ```bash
 brew install espeak-ng
-git clone https://github.com/farzeenilyaszargar/oddmouth.git && cd oddmouth
+git clone https://github.com/farilyaz/Oddmouth.git && cd oddmouth
 uv sync
 
 uv run python scripts/prepare_dailytalk.py                    # download + prepare ~10 h of speech

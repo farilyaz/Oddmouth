@@ -89,7 +89,7 @@ export default function Home() {
     <div className="site">
       <header className="header">
         <a className="brand" href="/" aria-label="Oddmouth home">oddmouth</a>
-        <nav className="nav-links" aria-label="Main navigation">{process.env.NODE_ENV === 'development' && <a className="nav-link" href="/training/">Test voice</a>}<a className="nav-link" href="https://github.com/farzeenilyaszargar/oddmouth" target="_blank" rel="noreferrer">GitHub</a><button className="about-button" onClick={() => about.current?.showModal()}>About</button></nav>
+        <nav className="nav-links" aria-label="Main navigation">{process.env.NODE_ENV === 'development' && <a className="nav-link" href="/training/">Test voice</a>}<a className="nav-link" href="https://github.com/farilyaz/Oddmouth" target="_blank" rel="noreferrer">GitHub</a><button className="about-button" onClick={() => about.current?.showModal()}>About</button></nav>
       </header>
 
       <main>
@@ -129,7 +129,7 @@ export default function Home() {
         <p>After the model downloads, the aim is to let you generate speech offline, keep your text on your device, and avoid API keys, accounts, and character quotas.</p>
         <p>In-browser generation is still in development. The public page plays a prerecorded sample; the local development site speaks with the newest training checkpoint, and the mouth follows the model's own timing for each sound.</p>
         <p className="maker">Made by <a href="https://twitter.com/farilyaz" target="_blank" rel="noreferrer">@farilyaz</a>.</p>
-        <a href="https://github.com/farzeenilyaszargar/oddmouth" target="_blank" rel="noreferrer">Source code on GitHub</a>
+        <a href="https://github.com/farilyaz/Oddmouth" target="_blank" rel="noreferrer">Source code on GitHub</a>
       </dialog>
     </div>
   );
