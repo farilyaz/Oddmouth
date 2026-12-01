@@ -14,6 +14,7 @@ environment variable is set, each stage's last.pt is also copied every
 the next session resumes from it if it holds more steps than the inputs.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -26,16 +27,22 @@ sys.path.insert(0, str(ROOT))
 STAGES = ('acoustic', 'vocoder')
 
 
+def run_tag(stage):
+    """The configured run for a stage; checkpoints from other runs are never resumed."""
+    return json.loads((ROOT / 'configs/oddmouth.json').read_text())['training'][stage].get('run')
+
+
 def find_checkpoint(roots, stage):
-    """The <stage>/last.pt under any of roots with the most training steps."""
+    """The <stage>/last.pt of the configured run, under any of roots, with the most training steps."""
     import torch
     best, best_step = None, -1
+    tag = run_tag(stage)
     paths = [path for root in roots if root is not None and root.exists() for path in root.rglob('last.pt')]
     for path in paths:
         if path.parent.name != stage:
             continue
         state = torch.load(path, mmap=True, map_location='cpu', weights_only=False)
-        if state.get('stage') == stage and state['step'] > best_step:
+        if state.get('stage') == stage and state.get('run') == tag and state['step'] > best_step:
             best, best_step = path, state['step']
     return best
 
@@ -83,6 +90,8 @@ def main():
             source = find_checkpoint([args.resume_from, restored], stage)
             if source is not None:
                 shutil.copy2(source, run / 'last.pt')
+                if (source.parent / 'best.pt').exists():
+                    shutil.copy2(source.parent / 'best.pt', run / 'best.pt')
                 print(f'[{stage}] resuming from {source}', flush=True)
             else:
                 print(f'[{stage}] no checkpoint found; starting from random weights', flush=True)

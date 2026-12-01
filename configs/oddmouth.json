@@ -45,7 +45,9 @@
       "max_batch": 4,
       "learning_rate": 0.0002,
       "warmup_steps": 1000,
-      "total_steps": 150000,
+      "total_steps": 200000,
+      "dropout": 0.1,
+      "run": "a2",
       "weight_decay": 0.01,
       "gradient_clip_norm": 1.0
     },
@@ -57,7 +59,7 @@
         0.8,
         0.99
       ],
-      "total_steps": 500000,
+      "total_steps": 1000000,
       "mel_loss_weight": 45,
       "feature_matching_weight": 2,
       "stft_loss_weight": 2.5,

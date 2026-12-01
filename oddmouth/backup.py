@@ -12,7 +12,7 @@ import shutil
 
 import torch
 
-FILES = ('last.pt', 'metrics.jsonl')
+FILES = ('last.pt', 'best.pt', 'metrics.jsonl')
 
 
 def checkpoint_step(path):
@@ -35,10 +35,12 @@ class Backup:
         present = set(self.api.list_repo_files(self.repo))
         found = []
         for stage in stages:
-            name = f'{stage}/last.pt'
-            if name in present:
-                self.api.hf_hub_download(self.repo, name, local_dir=str(dest))
-                found.append(stage)
+            if f'{stage}/last.pt' not in present:
+                continue
+            for name in FILES:
+                if f'{stage}/{name}' in present:
+                    self.api.hf_hub_download(self.repo, f'{stage}/{name}', local_dir=str(dest))
+            found.append(stage)
         return found
 
     def push(self, runs, stages, staging):

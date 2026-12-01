@@ -165,7 +165,7 @@ def main():
         print(json.dumps({'profile': 'load_acoustic', 'seconds': time.monotonic() - setup_started}), flush=True)
     train, evaluation = splits['train'], splits['eval']
     if args.stage == 'acoustic':
-        model = AcousticModel(arch, VOCAB_SIZE)
+        model = AcousticModel(arch, VOCAB_SIZE, dropout=stage_cfg.get('dropout', 0.0))
         model.mel_mean.copy_(torch.tensor(manifest['mel_mean']))
         model.mel_std.copy_(torch.tensor(manifest['mel_std']))
         disc = None
@@ -192,10 +192,17 @@ def main():
                    if disc is not None else None)
 
     step, epoch, cursor = 0, 0, 0
+    # A run tag in the config starts a new training run; checkpoints from another run are not resumed.
+    run_tag = stage_cfg.get('run')
+    best_metric = math.inf
     if ckpt_path.exists():
         state = torch.load(ckpt_path, map_location='cpu', weights_only=False)
         if state['stage'] != args.stage or state['architecture'] != arch:
             raise ValueError('Checkpoint stage/architecture differs from config')
+        if state.get('run') != run_tag:
+            raise ValueError(f'{ckpt_path} belongs to run {state.get("run")!r}, but the config starts run '
+                             f'{run_tag!r}. Train into another --run folder.')
+        best_metric = state.get('best_metric', math.inf)
         model.load_state_dict(state['model'])
         optimizer.load_state_dict(state['optimizer'])
         scheduler.load_state_dict(state['scheduler'])
@@ -215,8 +222,9 @@ def main():
     if disc is not None:
         optimizer_to(d_optimizer, device)
 
-    def checkpoint():
-        state = {'stage': args.stage, 'architecture': arch, 'symbol_version': SYMBOL_VERSION,
+    def checkpoint(path=ckpt_path):
+        state = {'stage': args.stage, 'architecture': arch, 'symbol_version': SYMBOL_VERSION, 'run': run_tag,
+                 'best_metric': best_metric,
                  'model': model.state_dict(), 'optimizer': optimizer.state_dict(),
                  'scheduler': scheduler.state_dict(), 'step': step, 'epoch': epoch, 'cursor': cursor,
                  'torch_rng': torch.get_rng_state(), 'python_rng': random.getstate(),
@@ -226,7 +234,7 @@ def main():
         if disc is not None:
             state.update(discriminators=disc.state_dict(), d_optimizer=d_optimizer.state_dict(),
                          d_scheduler=d_scheduler.state_dict())
-        save_checkpoint(ckpt_path, state, reserve)
+        save_checkpoint(path, state, reserve)
 
     @torch.no_grad()
     def evaluate():
@@ -376,6 +384,12 @@ def main():
                 print(json.dumps(row), flush=True)
             if not stopping and step % args.eval_every == 0:
                 result = {'step': step, **evaluate()}
+                # best.pt keeps the checkpoint that does best on held-out clips.
+                metric = result['eval_loss' if args.stage == 'acoustic' else 'eval_mel_l1']
+                if metric < best_metric:
+                    best_metric = metric
+                    checkpoint(run / 'best.pt')
+                    result['saved_best'] = True
                 with (run / 'metrics.jsonl').open('a') as log:
                     log.write(json.dumps(result) + '\n')
                 print(json.dumps(result), flush=True)

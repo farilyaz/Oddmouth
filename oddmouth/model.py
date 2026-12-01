@@ -41,9 +41,10 @@ def sequence_mask(lengths, maximum=None):
 class Block(nn.Module):
     """Pre-norm self-attention + depthwise conv + MLP, with padding masks."""
 
-    def __init__(self, width, heads, ffn, kernel):
+    def __init__(self, width, heads, ffn, kernel, dropout=0.0):
         super().__init__()
         self.norm1, self.norm2, self.norm3 = nn.LayerNorm(width), nn.LayerNorm(width), nn.LayerNorm(width)
+        self.drop = nn.Dropout(dropout)  # training only; a no-op in eval and export
         self.attn = nn.MultiheadAttention(width, heads, batch_first=True)
         self.conv = nn.Conv1d(width, width, kernel, padding=kernel // 2, groups=width)
         self.ffn = nn.Sequential(nn.Linear(width, ffn), nn.GELU(), nn.Linear(ffn, width))
@@ -51,10 +52,10 @@ class Block(nn.Module):
     def forward(self, x, mask):
         m = mask[..., None]
         h = self.norm1(x)
-        x = x + self.attn(h, h, h, key_padding_mask=~mask, need_weights=False)[0]
+        x = x + self.drop(self.attn(h, h, h, key_padding_mask=~mask, need_weights=False)[0])
         h = self.norm2(x) * m
-        x = x + self.conv(h.transpose(1, 2)).transpose(1, 2)
-        x = x + self.ffn(self.norm3(x))
+        x = x + self.drop(self.conv(h.transpose(1, 2)).transpose(1, 2))
+        x = x + self.drop(self.ffn(self.norm3(x)))
         return x * m
 
 
@@ -120,19 +121,19 @@ def path_from_durations(durations, token_mask):
 
 
 class AcousticModel(nn.Module):
-    def __init__(self, a, vocab_size):
+    def __init__(self, a, vocab_size, dropout=0.0):
         super().__init__()
         d, f = a['text_width'], a['decoder_width']
         self.text_width, self.decoder_width, self.time_width = d, f, a['time_width']
         self.embedding = nn.Embedding(vocab_size, d)
-        self.encoder = nn.ModuleList([Block(d, a['text_heads'], a['text_ffn'], 5) for _ in range(a['text_layers'])])
+        self.encoder = nn.ModuleList([Block(d, a['text_heads'], a['text_ffn'], 5, dropout) for _ in range(a['text_layers'])])
         self.encoder_norm = nn.LayerNorm(d)
         self.to_mu = nn.Linear(d, MELS)
         self.to_cond = nn.Linear(d, f)
         self.duration = DurationPredictor(d, a['duration_width'])
         self.decoder_in = nn.Linear(2 * MELS, f)
         self.time = nn.Sequential(nn.Linear(a['time_width'], f), nn.SiLU(), nn.Linear(f, f))
-        self.decoder = nn.ModuleList([Block(f, a['decoder_heads'], a['decoder_ffn'], 7)
+        self.decoder = nn.ModuleList([Block(f, a['decoder_heads'], a['decoder_ffn'], 7, dropout)
                                       for _ in range(a['decoder_layers'])])
         self.decoder_norm = nn.LayerNorm(f)
         self.decoder_out = nn.Linear(f, MELS)

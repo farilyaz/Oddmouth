@@ -43,7 +43,9 @@ uv run python scripts/train.py --stage acoustic --minutes 60
 - **CPU cap:** training limits compute threads and throttles toward an average `cpu_share` of total CPU. The default is 0.25 and overrides can go up to 0.30.
 - **Options:** `--steps N` stops after N updates, `--device cpu` runs without MPS, `--run DIR` selects a run directory, and `--profile --log-every 1` prints stage timings.
 
-Configured upper bounds are 150k acoustic and 500k vocoder steps. Stop earlier when the samples sound good.
+Configured upper bounds are 200k acoustic and 1M vocoder steps. Both stages also save `best.pt`, the checkpoint with the best held-out score (`eval_loss` for the acoustic model, `eval_mel_l1` for the vocoder); listen to and export that one rather than `last.pt`. The acoustic model trains with dropout (`dropout` in its training config), because on about 9 hours of one speaker it otherwise starts memorizing: held-out loss rises while training loss keeps falling.
+
+A `run` tag in a stage's training config starts a new run. `train.py` refuses to resume a checkpoint from another run, and `train_cloud.py` only resumes checkpoints whose tag matches.
 
 Besides the mel loss, the vocoder trains with a multi-resolution STFT loss (`stft_loss_weight`). The mel loss is too coarse to notice a buzz at multiples of the frame rate (about 86 Hz) that the vocoder can otherwise learn. Each vocoder evaluation logs `eval_buzz_db`: real speech scores about 1–2 dB, and lower is better.
 
