@@ -70,6 +70,8 @@ The following measurements use eight development clips and the earlier full-prec
 
 [Diagnostic method and full tables](research-extensions.md) · [Runnable diagnostic](../scripts/research_diagnostics.py)
 
+**Phase follow-up.** At vocoder steps 13,893 and 254,222, a predictor tied to the frame grid predicted held-out phases better than a source-tied predictor on all eight clips. Exact inverse reconstruction from true spectra showed the reverse. A fixed correction cycle estimated from other clips reduced hop-coherent energy but raised log-mel error on every clip at both checkpoints. These results motivate a training-time or signal-conditioned intervention. [Phase probe and controls](research-extensions.md#follow-up-phase-and-correction-pilot)
+
 ## 5. Candidate methods and transfers from LLM inference
 
 ### 5.1 Frame-clock energy as an artifact target

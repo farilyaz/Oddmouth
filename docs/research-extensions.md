@@ -26,11 +26,25 @@ On the same clips, fixed mel chunks of 32, 64, and 128 frames reproduced whole-c
 
 ## Research questions
 
+### Follow-up phase and correction pilot
+
+[Run the phase probe](../scripts/probe_vocoder_phase.py) with `uv run python scripts/probe_vocoder_phase.py`. The default is odddude's step-254,222 vocoder. For step 13,893 use `--vocoder runs/vocoder/last-local-0013893.pt`. Both runs used the same eight local development clips, eight sub-hop origins and a shared interior in source coordinates. The probe folds each signal into 256-sample cycles, takes their mean, and fits the resulting complex harmonic coefficients. It predicts each omitted origin using the other seven. It excludes harmonics with highly correlated source and grid predictors on any training fold, retaining 52 of harmonics 4 through 59. The source predictor has constant phase in source coordinates. The grid predictor rotates by the known frame-origin shift. The joint predictor fits both.
+
+| Resynthesis | Source error | Grid error | Joint error |
+|---|---:|---:|---:|
+| Neural, step 13,893 | 1.1975 | 0.00085 | 0.00098 |
+| Neural, step 254,222 | 1.1966 | 0.00306 | 0.00381 |
+| Exact inverse from true complex spectra | 5.03 × 10⁻¹² | 1.1832 | 5.96 × 10⁻¹² |
+
+Values are medians of held-out squared complex error divided by measured clock-bin coefficient energy. They measure prediction across frame origins, rather than the fraction of total waveform energy caused by the clock. Synthetic source-locked, grid-locked and mixed tones recovered the corresponding phase model. Exact inverse reconstruction matched the original waveform within 1.63 × 10⁻⁵ maximum absolute amplitude. On all eight clips at both checkpoints, the grid predictor fit the neural comb better than the source predictor. This narrows the diagnosis to output that follows the synthesis grid under the tested mel re-extractions. It leaves the responsible learned operation and perceptual effect of interventions open.
+
+A single correction cycle fitted on the other seven development clips reduced median hop-coherent energy from 6.81% to 4.09% at step 13,893 and from 4.90% to 3.14% at step 254,222. Median comb prominence fell by 0.54 dB and 0.63 dB respectively. Log-mel error rose from 0.185 to 0.872 and from 0.099 to 0.772, worsening on every clip at both checkpoints. This rules against deploying the tested fixed subtraction based on this screen. A bounded energy- and voicing-conditioned correction and a targeted training loss remain separate hypotheses.
+
 ### 1. Can a targeted training loss reduce frame-rate buzz?
 
 The vocoder emits 256 samples per mel frame. A waveform synchronized to that clock can repeat every 11.61 ms, producing tones at multiples of 86.13 Hz. The diagnostic averages hop-aligned cycles after removing DC and reports the energy of that mean cycle as a fraction of signal energy. Plot this alongside comb prominence in dB and listen to loudness-matched samples. Pitch can coincide with the grid, so compare each clip with its own source and test sustained near-grid pitch, off-grid pitch, and noise.
 
-The origin intervention re-extracts mels from the same clip with four different frame starts, renders each, and compares their aligned interior in source coordinates. Averaging these passes is a diagnostic for cancellation. It changes the mel observations and can also cancel desired speech phase. For the next study, compare complex harmonic agreement when registered to the frame grid and to the source. Include a control that reconstructs true complex spectra after the same shifts. This can distinguish different explanations for excess periodic energy more directly than a buzz score alone.
+The first origin intervention averaged four resyntheses, which changed the mel observations and could cancel desired speech phase. The follow-up phase probe above predicts complex harmonic coefficients across origins and uses exact reconstruction as a control. Use both diagnostics on the compact vocoder before choosing and evaluating the loss.
 
 Train equal-budget vocoders with the standard loss, multi-resolution STFT loss, and multi-resolution STFT plus a one-sided penalty for excess hop-coherent energy above the real clip. Use sufficiently long loss windows to resolve natural pitch near the grid. Compare on real and predicted mels. Keep the penalty only if blinded buzz preference improves and near-grid voiced clips retain pitch and harmonic energy. Add a phase-aware baseline if the targeted loss survives. The proposed contribution is the controlled diagnosis and training intervention on a Fourier vocoder. Prior work already studies tonal artifacts, shift equivariance and explicit phase losses. [Pons et al.](https://arxiv.org/abs/2010.14356) · [JenGAN](https://www.isca-archive.org/interspeech_2024/cho24b_interspeech.pdf) · [APNet](https://arxiv.org/abs/2305.07952)
 
