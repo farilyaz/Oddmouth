@@ -1,5 +1,7 @@
 # OddCompact research extensions
 
+See the [model research roadmap](research-directions.md) for priorities, follow-up experiments and adoption criteria.
+
 ## Pilot measurements
 
 Run `uv run python scripts/research_diagnostics.py` against local checkpoints and prepared features. The pilot used the existing full-precision odddude checkpoints (acoustic 150,000, vocoder 254,222), the first eight development clips with 120–260 source frames, and PyTorch 2.10 on one CPU thread of an M2 MacBook Air. These results motivate experiments on trained OddCompact checkpoints.
