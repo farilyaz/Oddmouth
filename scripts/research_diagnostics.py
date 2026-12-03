@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from oddmouth.audio import FFT, HOP, frame_rate_buzz_db, mel_spectrogram  # noqa: E402
 from oddmouth.data import load_acoustic, load_waves  # noqa: E402
-from oddmouth.model import AcousticModel, Vocoder  # noqa: E402
+from oddmouth.model import AcousticModel, build_vocoder  # noqa: E402
 from oddmouth.text import VOCAB_SIZE  # noqa: E402
 from speak import load  # noqa: E402
 
@@ -116,7 +116,7 @@ def main():
     if args.clips < 1 or len(items) < args.clips:
         parser.error('request a positive clip count within the eligible evaluation split')
     acoustic, acoustic_step = load(args.acoustic, lambda architecture: AcousticModel(architecture, VOCAB_SIZE))
-    vocoder, vocoder_step = load(args.vocoder, Vocoder)
+    vocoder, vocoder_step = load(args.vocoder, build_vocoder)
     context = vocoder.embed.padding[0] + sum(block.dwconv.padding[0] for block in vocoder.blocks)
     context += FFT // (2 * HOP)  # overlapping inverse STFT windows
 

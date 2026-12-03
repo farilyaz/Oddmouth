@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from oddmouth.audio import SR  # noqa: E402
 from oddmouth.quant import bake  # noqa: E402
-from oddmouth.model import AcousticModel, Vocoder  # noqa: E402
+from oddmouth.model import AcousticModel, build_vocoder  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, VOCAB_SIZE, encode, phonemize  # noqa: E402
 
 
@@ -32,7 +32,7 @@ def load(path, build):
     if state.get('symbol_version') != SYMBOL_VERSION:
         raise ValueError(f'{path} uses a different symbol table')
     model = build(state['architecture'])
-    model.load_state_dict(state['model'])
+    model.load_state_dict({**state['model'], **(state.get('ema') or {})})
     if state.get('quantization'):  # a low-bit model: use the weights it ships with
         bake(model, state['quantization'], state['stage'])
     return model.eval(), state['step']
@@ -58,7 +58,7 @@ def main():
         parser.error('give text or --file')
     torch.manual_seed(args.seed)
     acoustic, a_step = load(args.acoustic, lambda a: AcousticModel(a, VOCAB_SIZE))
-    vocoder, v_step = load(args.vocoder, Vocoder)
+    vocoder, v_step = load(args.vocoder, build_vocoder)
     chunks = sentences(text)
     pieces, silence = [], np.zeros(int(args.pause * SR), dtype=np.float32)
     with torch.no_grad():

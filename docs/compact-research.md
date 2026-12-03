@@ -8,6 +8,27 @@ The vocoder keeps the Vocos-style magnitude and phase representation. A rank-128
 
 The randomized initial models use a full-precision warmup, followed by group-of-64 affine weight-only QAT at 4 bits with selected projections at 8 bits. The choice trades a higher bit budget per weight for a smaller network. Browser export can gzip the resulting float ONNX graphs for transfer. The WASM runtime still operates on expanded graphs. The packed weight estimate excludes graph metadata and fixed buffers.
 
+## Pitch-clock vocoder
+
+**Why the buzz appears.** A vocoder that maps mel frames to spectra with a shift-equivariant network gives a steady mel the same spectrum in every frame. After overlap-add, its output must repeat every 256 samples, so it carries tones at multiples of 86 Hz whatever the voice's pitch. Real mels vary enough to soften this, but the pull toward the grid is structural. A unit test checks the repetition on untrained weights.
+
+**Change.** A small head predicts pitch per frame. Its running sum is a phase clock. The bins near harmonic *m* take phase *m* × clock plus a learned residual, so a constant network output is a steady tone at the predicted pitch. A voicing value shapes the level between harmonics, and a second branch with random phase covers breath noise. Pitch is supervised by autocorrelation on the training audio. Harmonic-plus-noise synthesis and source-filter vocoders are established ideas; the question here is whether this fixes grid locking in a Fourier vocoder at about 2.4M parameters.
+
+**First screen.** One seed, matched steps, batch 4, 32-frame segments, 8 development clips, full precision, GAN from step 2,000 (two sessions, resumed at 1,500). Buzz for real speech is about 1–2 dB.
+
+| Step | Plain: mel L1 / buzz | Pitch clock: mel L1 / buzz |
+|---:|---:|---:|
+| 500 | 0.599 / 34.9 dB | 0.524 / 1.8 dB |
+| 1,500 | 0.421 / 29.2 dB | 0.415 / 2.0 dB |
+| 3,000 | 0.348 / 22.2 dB | 0.363 / 1.6 dB |
+| 5,000 | 0.294 / 16.7 dB | 0.318 / 1.6 dB |
+
+The clock removes the measured buzz early but has 8% higher mel error at step 5,000; random phase makes exact mel matching harder. At step 5,044, predicted pitch was within a semitone of the autocorrelation target on 79% of voiced frames (30 development clips). Vocoder time rose 4–9% in an interleaved ONNX comparison. These are short, undertrained runs without listening tests.
+
+**Split.** Training tail clips form a locked 200-clip test set, with 20-clip guards and training clips that repeat a held-out text removed (11,141 training, 148 development). The source has no dialogue IDs, so full dialogue separation cannot be proved.
+
+**Averaged weights.** Both stages evaluate, save and ship an exponential moving average of the weights.
+
 ## Prior work and the contribution to test
 
 - Matcha-TTS uses conditional flow matching, monotonic alignment and a downsampled decoder. It supports keeping the training objective and controlling compute through the decoder topology. [Matcha-TTS](https://arxiv.org/html/2309.03199v2)
@@ -19,7 +40,7 @@ Position the contribution as an engineering combination for a constrained, singl
 
 ## Verified structural findings
 
-The following results use matched synthetic sequence lengths and random initial weights snapped to their configured quantization levels. Native ONNX Runtime CPU, one thread, 344 frames, median of ten timed calls after three warmups, M2 MacBook Air. The gzip figures sum three graphs and exclude runtime/frontend assets. Run `uv run --extra browser python scripts/benchmark_compact.py` to reproduce.
+These predate the pitch clock (now 5,474,982 parameters, 3.55 MB packed estimate). The following results use matched synthetic sequence lengths and random initial weights snapped to their configured quantization levels. Native ONNX Runtime CPU, one thread, 344 frames, median of ten timed calls after three warmups, M2 MacBook Air. The gzip figures sum three graphs and exclude runtime/frontend assets. Run `uv run --extra browser python scripts/benchmark_compact.py` to reproduce.
 
 | Quantity | oddsexyboi architecture | OddCompact |
 |---|---:|---:|
@@ -54,6 +75,6 @@ The current tail-based holdout is a development split. Before paper runs, audit 
 3. **Measure deployment.** Record actual downloaded bytes including graph and runtime, expanded bytes, peak memory, time to first audio, and steady real-time factor on the same browser/device. Report cold and warm runs, phrase lengths, thread settings, and medians plus dispersion. Keep parameter count, weight storage estimates and actual transfer size in separate columns.
 4. **Report failures and limits.** Include all seeds and failed runs, quality regressions on specific prompts, corpus size, single-speaker scope and variance across playback backends. Structure the results around the ablations and paired comparisons. A claim of “smaller and better” requires observed quality improvement or a prespecified noninferiority margin on the locked test set alongside smaller measured deployment size.
 
-The runnable [Kaggle pilot](../kaggle/oddcompact-pilot.ipynb) is a two-hour engineering run on two GPUs. Check that both stages enter QAT and write valid checkpoints before scaling to independent research runs. Keep the pilot's checkpoints distinct from the locked paper runs.
+The [Kaggle notebook](../kaggle/oddcompact-train.ipynb) trains both stages on two GPUs and resumes across sessions. Check that each stage enters QAT and writes valid checkpoints.
 
 See the [research extensions](research-extensions.md) for checkpoint diagnostics, follow-up experiments, and proposed figures.

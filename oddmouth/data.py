@@ -59,3 +59,19 @@ def collate(items, device):
         tokens[i, :len(x['tokens'])] = x['tokens'].long()
         mels[i, :, :x['mel'].shape[-1]] = x['mel'].float()
     return tokens.to(device), token_lengths.to(device), mels.to(device), frame_lengths.to(device)
+
+
+def research_split(splits, test_clips, guard):
+    """Carve a locked test set out of the training tail, next to the development clips.
+
+    The source has no dialogue IDs, so neighbouring clips may share a dialogue:
+    `guard` clips on each side of the test set are dropped, as are training clips
+    whose text also occurs in development or test. Returns train, eval and test.
+    """
+    train = splits['train']
+    end = len(train) - guard
+    test = train[end - test_clips:end]
+    held_out = {' '.join(x['text'].lower().split()) for x in (*splits['eval'], *test)}
+    train = [x for x in train[:end - test_clips - guard]
+             if ' '.join(x['text'].lower().split()) not in held_out]
+    return {'train': train, 'eval': splits['eval'], 'test': test}

@@ -22,7 +22,9 @@
     ],
     "original_dataset": "https://github.com/keonlee9420/DailyTalk",
     "original_license": "CC-BY-SA-4.0 (authors: for academic use); dialogue text from DailyDialog, CC-BY-NC-SA-4.0",
-    "eval_clips": 150
+    "eval_clips": 150,
+    "test_clips": 200,
+    "guard_clips": 20
   },
   "architecture": {
     "text_width": 160,
@@ -40,7 +42,8 @@
     "vocoder_ffn": 640,
     "multirate_flow": true,
     "vocoder_head_rank": 128,
-    "factorized_istft": true
+    "factorized_istft": true,
+    "pitch_clock": true
   },
   "training": {
     "device": "mps",
@@ -52,9 +55,10 @@
       "warmup_steps": 1000,
       "total_steps": 200000,
       "dropout": 0.1,
-      "run": "oddcompact-v1",
+      "run": "oddcompact-v2",
       "weight_decay": 0.01,
-      "gradient_clip_norm": 1.0
+      "gradient_clip_norm": 1.0,
+      "ema_decay": 0.9995
     },
     "vocoder": {
       "batch_size": 4,
@@ -70,7 +74,9 @@
       "stft_loss_weight": 2.5,
       "adversarial_start_step": 2000,
       "gradient_clip_norm": 10.0,
-      "run": "oddcompact-v1"
+      "run": "oddcompact-v2",
+      "ema_decay": 0.999,
+      "pitch_loss_weight": 5
     },
     "synthesis_flow_steps": 8,
     "stages_run_in_separate_processes": true,
@@ -81,14 +87,15 @@
         "max_batch": 32
       },
       "vocoder": {
-        "batch_size": 16
+        "batch_size": 12,
+        "segment_frames": 64
       }
     }
   },
   "storage": {
     "max_download_chunk_bytes": 1000000000,
     "managed_data_cache_bytes": 1000000000,
-    "vocoder_wave_fraction": 0.2,
+    "vocoder_wave_fraction": 0.3,
     "minimum_free_disk_bytes": 5000000000
   },
   "training_scope": {
@@ -118,7 +125,8 @@
       ],
       "vocoder": [
         "embed",
-        "head"
+        "head",
+        "pitch"
       ]
     },
     "start_step": {

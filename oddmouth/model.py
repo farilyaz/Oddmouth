@@ -17,7 +17,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from .audio import FFT, HOP, MELS
+from .audio import FFT, HOP, MELS, SR
 
 
 def sinusoid(length, width, device, scale=1.0):
@@ -342,6 +342,72 @@ class Vocoder(nn.Module):
         log_magnitude, phase = h.chunk(2, 1)
         magnitude = torch.exp(log_magnitude).clamp(max=100)
         return self.istft(magnitude * torch.cos(phase), magnitude * torch.sin(phase))
+
+
+class PitchClockVocoder(Vocoder):
+    """A Vocoder whose phase is carried by a predicted pitch instead of by the frame grid.
+
+    A shift-equivariant frame network maps a steady mel to the same spectrum every
+    frame, so its output must repeat every HOP samples: a tone at multiples of
+    SR / HOP (about 86 Hz), whatever the voice's real pitch. Here a small head
+    predicts pitch, its running sum is the phase clock, and harmonic m of the clock
+    sets the phase near m * f0. The network only adds a residual, so a constant
+    output is a steady voiced sound at f0. A second branch with random phase
+    covers breath and other noise. Both branches and their balance are learned.
+    """
+    F0_MIN, F0_MAX = 65.0, 400.0
+    FLOOR = 0.01  # level kept between harmonics in fully voiced frames
+
+    def __init__(self, a):
+        super().__init__(a)
+        bins, rank = FFT // 2 + 1, a['vocoder_head_rank']
+        self.bins = bins
+        # log harmonic magnitude, phase residual, log noise magnitude
+        self.head = nn.Sequential(nn.Linear(a['vocoder_width'], rank, bias=False), nn.Linear(rank, 3 * bins))
+        with torch.no_grad():
+            self.head[1].bias.zero_()
+            self.head[1].bias[2 * bins:] = -2.0
+        self.pitch = nn.Linear(a['vocoder_width'], 2)
+
+    def forward(self, mel, noise=None, start=None, return_pitch=False):
+        """noise: [B, bins, T] in [0, 1); start: clock phase in cycles [B, 1]."""
+        x = self.norm(self.embed(mel).transpose(1, 2)).transpose(1, 2)
+        for block in self.blocks:
+            x = block(x)
+        x = self.final_norm(x.transpose(1, 2))
+        pitch = self.pitch(x)
+        f0 = self.F0_MIN * torch.exp(torch.sigmoid(pitch[..., 0]) * math.log(self.F0_MAX / self.F0_MIN))
+        log_h, residual, log_n = self.head(x).transpose(1, 2).chunk(3, 1)
+        # Only the pitch loss trains f0; the audio losses train everything else.
+        clock = f0.detach()
+        previous = torch.cat([clock[:, :1], clock[:, :-1]], 1)
+        cycles = torch.cumsum((clock + previous) * (0.5 * HOP / SR), 1)
+        if start is not None:
+            cycles = cycles + start
+        cycles = (cycles - torch.floor(cycles))[:, None]
+        k = torch.arange(self.bins, device=mel.device, dtype=mel.dtype)[None, :, None]
+        position = k * (SR / FFT) / clock[:, None]  # in harmonics
+        m = torch.round(position).clamp_min(1.0)
+        carrier = m * cycles
+        # Frames are centred on the window, which turns every odd bin by half a cycle.
+        carrier = carrier - torch.floor(carrier) - 0.5 * (k - 2 * torch.floor(k / 2))
+        distance = ((position - m) * clock[:, None] * (FFT / SR)).clamp(-2.0, 2.0)
+        lobe = torch.cos(distance * (math.pi / 4)).square()
+        voiced = torch.sigmoid(pitch[..., 1])[:, None]
+        comb = 1 - voiced * (1 - self.FLOOR) * (1 - lobe)
+        harmonic = torch.exp(log_h.clamp(max=6.0)) * comb
+        phase = 2 * math.pi * carrier + residual
+        if noise is None:
+            noise = torch.rand_like(log_n)
+        breath = torch.exp(log_n.clamp(max=6.0))
+        turn = 2 * math.pi * noise
+        wave = self.istft(harmonic * torch.cos(phase) + breath * torch.cos(turn),
+                          harmonic * torch.sin(phase) + breath * torch.sin(turn))
+        return (wave, f0, pitch[..., 1]) if return_pitch else wave
+
+
+def build_vocoder(a):
+    return PitchClockVocoder(a) if a.get('pitch_clock') else Vocoder(a)
 
 
 class PeriodDiscriminator(nn.Module):

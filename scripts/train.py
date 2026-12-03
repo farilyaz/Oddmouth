@@ -25,9 +25,9 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from oddmouth.audio import HOP, SR, frame_rate_buzz_db, mel_spectrogram, multi_resolution_stft_loss  # noqa: E402
-from oddmouth.data import collate, frame_batches, load_acoustic, load_waves  # noqa: E402
-from oddmouth.model import AcousticModel, Discriminators, Vocoder, count  # noqa: E402
+from oddmouth.audio import HOP, SR, frame_rate_buzz_db, mel_spectrogram, multi_resolution_stft_loss, pitch_loss  # noqa: E402
+from oddmouth.data import collate, frame_batches, load_acoustic, load_waves, research_split  # noqa: E402
+from oddmouth.model import AcousticModel, Discriminators, build_vocoder, count  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, VOCAB_SIZE  # noqa: E402
 from oddmouth.quant import LowBitWeights, bake  # noqa: E402
 from oddmouth.throttle import CpuLimiter, limit_threads  # noqa: E402
@@ -164,6 +164,8 @@ def main():
     splits, manifest = load_acoustic(args.data)
     if args.profile:
         print(json.dumps({'profile': 'load_acoustic', 'seconds': time.monotonic() - setup_started}), flush=True)
+    if cfg['data_source'].get('test_clips'):  # the test part is never read during training
+        splits = research_split(splits, cfg['data_source']['test_clips'], cfg['data_source']['guard_clips'])
     train, evaluation = splits['train'], splits['eval']
     if args.stage == 'acoustic':
         model = AcousticModel(arch, VOCAB_SIZE, dropout=stage_cfg.get('dropout', 0.0))
@@ -174,7 +176,7 @@ def main():
                                       weight_decay=stage_cfg['weight_decay'])
         warmup = stage_cfg['warmup_steps']
     else:
-        model, disc = Vocoder(arch), Discriminators()
+        model, disc = build_vocoder(arch), Discriminators()
         betas = tuple(stage_cfg['betas'])
         optimizer = torch.optim.AdamW(model.parameters(), lr=stage_cfg['learning_rate'], betas=betas)
         d_optimizer = torch.optim.AdamW(disc.parameters(), lr=stage_cfg['learning_rate'], betas=betas)
@@ -193,6 +195,7 @@ def main():
                    if disc is not None else None)
 
     step, epoch, cursor = 0, 0, 0
+    ema = None
     # A run tag in the config starts a new training run; checkpoints from another run are not resumed.
     run_tag = stage_cfg.get('run')
     best_metric = math.inf
@@ -211,6 +214,7 @@ def main():
             disc.load_state_dict(state['discriminators'])
             d_optimizer.load_state_dict(state['d_optimizer'])
             d_scheduler.load_state_dict(state['d_scheduler'])
+        ema = state.get('ema')
         step, epoch, cursor = state['step'], state['epoch'], state['cursor']
         torch.set_rng_state(state['torch_rng'])
         if device.type == 'cuda' and state.get('cuda_rng') is not None:
@@ -224,6 +228,19 @@ def main():
     optimizer_to(optimizer, device)
     if disc is not None:
         optimizer_to(d_optimizer, device)
+    # A running average of the weights is what gets evaluated, saved as 'ema' and shipped.
+    ema_decay = stage_cfg.get('ema_decay', 0.0)
+    if ema_decay:
+        ema = {name: (ema[name].to(device) if ema else p.detach().clone()) for name, p in model.named_parameters()}
+
+    def update_ema():
+        decay = min(ema_decay, (1 + step) / (10 + step))
+        torch._foreach_lerp_(list(ema.values()), [p.detach() for p in model.parameters()], 1 - decay)
+
+    def swap_ema():
+        for name, p in model.named_parameters():
+            p.data, ema[name] = ema[name], p.data
+
     # Low-bit models (configs with a "quantization" section) train with low-bit weights in every
     # forward and backward pass after a short full-precision start; see oddmouth/quant.py.
     quantization = cfg.get('quantization')
@@ -239,6 +256,8 @@ def main():
                  'data': {'hf_repo': manifest['hf_repo'], 'hf_revision': manifest['hf_revision']},
                  'saved_utc': datetime.now(timezone.utc).isoformat(),
                  'initialization': 'random; no pretrained weights'}
+        if ema_decay:
+            state['ema'] = ema
         if device.type == 'cuda':
             state['cuda_rng'] = torch.cuda.get_rng_state(device)
         if disc is not None:
@@ -249,6 +268,8 @@ def main():
     @torch.no_grad()
     def evaluate():
         model.eval()
+        if ema_decay:
+            swap_ema()
         if lowbit is not None and step >= lowbit_from:
             lowbit.apply()  # measure the low-bit model that would ship
         with torch.random.fork_rng(devices=[device] if device.type == 'cuda' else []):
@@ -268,8 +289,8 @@ def main():
                                               torch.tensor([len(sample['tokens'])], device=device),
                                               steps=cfg['training']['synthesis_flow_steps'])
                     vocoder_state = torch.load(vocoder_ckpt, map_location='cpu', weights_only=False)
-                    vocoder = Vocoder(arch)
-                    vocoder.load_state_dict(vocoder_state['model'])
+                    vocoder = build_vocoder(arch)
+                    vocoder.load_state_dict({**vocoder_state['model'], **(vocoder_state.get('ema') or {})})
                     if vocoder_state.get('quantization'):
                         bake(vocoder, vocoder_state['quantization'], 'vocoder')
                     write_wav(run / 'samples' / f'step-{step:07d}.wav', vocoder.eval()(mel.cpu())[0, 0])
@@ -286,6 +307,8 @@ def main():
                 result = {'eval_mel_l1': float(np.mean(errors)), 'eval_buzz_db': float(np.nanmean(buzz))}
         if lowbit is not None:
             lowbit.restore()
+        if ema_decay:
+            swap_ema()
         model.train()
         return result
 
@@ -349,7 +372,12 @@ def main():
                 mark('collate')
                 if lowbit is not None and step >= lowbit_from:
                     lowbit.apply()
-                fake = model(mel)
+                pitch = None
+                if arch.get('pitch_clock'):
+                    # A random clock start teaches the network to work at any phase.
+                    fake, *pitch = model(mel, start=torch.rand(len(mel), 1, device=device), return_pitch=True)
+                else:
+                    fake = model(mel)
                 adversarial_on = step >= stage_cfg['adversarial_start_step']
                 parts = {}
                 if adversarial_on:
@@ -367,6 +395,9 @@ def main():
                     stft_loss = multi_resolution_stft_loss(fake[:, 0], real[:, 0])
                     loss = loss + stage_cfg['stft_loss_weight'] * stft_loss
                     parts['stft'] = stft_loss
+                if pitch is not None:
+                    parts['pitch'] = pitch_loss(*pitch, real[:, 0])
+                    loss = loss + stage_cfg['pitch_loss_weight'] * parts['pitch']
                 if adversarial_on:
                     for p in disc.parameters():
                         p.requires_grad_(False)
@@ -388,6 +419,8 @@ def main():
             if not torch.isfinite(loss):
                 raise FloatingPointError(f'Non-finite loss at step {step}')
             step += 1
+            if ema_decay:
+                update_ema()
             limiter()
             mark('cpu_limiter')
             if args.profile:

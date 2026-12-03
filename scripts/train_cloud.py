@@ -98,8 +98,9 @@ def main():
             source = find_checkpoint([args.resume_from, restored], stage, args.config)
             if source is not None:
                 shutil.copy2(source, run / 'last.pt')
-                if (source.parent / 'best.pt').exists():
-                    shutil.copy2(source.parent / 'best.pt', run / 'best.pt')
+                for name in ('best.pt', 'metrics.jsonl'):
+                    if (source.parent / name).exists():
+                        shutil.copy2(source.parent / name, run / name)
                 print(f'[{stage}] resuming from {source}', flush=True)
             else:
                 print(f'[{stage}] no checkpoint found; starting from random weights', flush=True)

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from oddmouth.data import load_acoustic, load_waves
-from oddmouth.model import AcousticModel, Vocoder
+from oddmouth.model import AcousticModel, build_vocoder
 from oddmouth.text import VOCAB_SIZE
 from oddmouth.throttle import limit_threads
 from scripts.speak import load
@@ -35,7 +35,7 @@ def main():
     torch.manual_seed(2026)
 
     vocoder_path = args.run / 'last.pt' if args.stage == 'vocoder' else args.vocoder
-    vocoder, vocoder_step = load(vocoder_path, Vocoder)
+    vocoder, vocoder_step = load(vocoder_path, build_vocoder)
     acoustic, step = None, vocoder_step
     if args.stage == 'acoustic':
         acoustic, step = load(args.run / 'last.pt', lambda arch: AcousticModel(arch, VOCAB_SIZE))

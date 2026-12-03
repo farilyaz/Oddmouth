@@ -119,3 +119,35 @@ def frame_rate_buzz_db(wave, harmonics=range(4, 60), segment=4096):
         nearby = torch.cat([spec[c - 8:c - 2], spec[c + 3:c + 9]]).median()
         peaks.append(10 * math.log10(float(spec[c - 1:c + 2].max()) / max(float(nearby), 1e-20)))
     return sum(peaks) / len(peaks) if peaks else float('nan')
+
+
+def frame_pitch(wave, low=65.0, high=400.0, threshold=0.5):
+    """Waves [B, N] -> per mel frame pitch in Hz and voicing [B, N // HOP], by normalized autocorrelation."""
+    pad = (FFT - HOP) // 2
+    frames = F.pad(wave[:, None], (pad, pad), mode='reflect')[:, 0].unfold(-1, FFT, HOP)
+    frames = frames - frames.mean(-1, keepdim=True)
+    window = torch.hann_window(FFT, device=wave.device)
+    loud = frames.square().mean(-1).sqrt() > 0.004
+
+    def autocorrelation(x):
+        return torch.fft.irfft(torch.fft.rfft(x, 2 * FFT).abs().square())[..., :FFT]
+
+    first, last = int(SR / high), int(SR / low) + 1
+    r = autocorrelation(frames * window)
+    shape = autocorrelation(window)
+    r = r / r[..., :1].clamp_min(1e-8) / (shape / shape[0]).clamp_min(1e-4)
+    lags = torch.arange(first, last + 1, device=wave.device)
+    part = r[..., first:last + 1]
+    # A small preference for short lags avoids picking an octave too low.
+    best = (part - 0.06 * torch.log2(lags / first)).argmax(-1)
+    peak = part.gather(-1, best[..., None])[..., 0]
+    left, right = (r.gather(-1, (best + first + o)[..., None])[..., 0] for o in (-1, 1))
+    shift = (0.5 * (left - right) / (left - 2 * peak + right).clamp(max=-1e-6)).clamp(-0.5, 0.5)
+    return SR / (best + first + shift), (peak > threshold) & loud
+
+
+def pitch_loss(f0, voicing_logit, wave):
+    target, voiced = frame_pitch(wave)
+    error = (f0.log() - target.log()).abs() * voiced
+    return (error.sum() / voiced.sum().clamp_min(1)
+            + 0.2 * F.binary_cross_entropy_with_logits(voicing_logit, voiced.float()))

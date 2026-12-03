@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from research_diagnostics import ROOT, wave_metrics
 from oddmouth.audio import FFT, HOP, mel_spectrogram
 from oddmouth.data import load_acoustic, load_waves
-from oddmouth.model import Vocoder
+from oddmouth.model import build_vocoder
 from speak import load
 
 ORIGINS = (0, 23, 47, 78, 101, 137, 173, 219)
@@ -91,7 +91,7 @@ def main():
     torch.set_num_threads(1)
     splits, manifest = load_acoustic(args.data)
     waves = load_waves(args.data, manifest['shards'])
-    model, step = load(args.vocoder, Vocoder)
+    model, step = load(args.vocoder, build_vocoder)
     context = model.embed.padding[0] + sum(block.dwconv.padding[0] for block in model.blocks) + FFT // (2 * HOP)
     min_frames = max(120, 2 * context + 7)
     items = [item for item in splits['eval']

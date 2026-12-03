@@ -11,10 +11,15 @@
 - Data: the default is the DailyTalk male speaker (docs/data.md); its commercial use is not cleared. On 2026-11-21 the user suggested using Dewayne Noel / Dry Creek Wrangler podcast audio as the dataset instead. That source has no verified training or voice licence and needs transcription and cleaning; do not publish weights trained on it or infer public-domain status.
 - Keep the public README and docs short and practical for open-source readers; put no personal or historical research notes there.
 
-## Models (2026-12-02)
+## Models (2026-12-03)
 
-- **odddude**: the first, full-precision model (`configs/oddmouth.json`, `"name": "odddude"`). Development is paused by the user at acoustic 150,000 / vocoder 254,222 (local `runs/`). Its next run (`a2`, dropout, best.pt) is configured but not started.
-- **oddsexyboi**: the 3-bit model (`configs/oddsexyboi.json`). Same architecture, trained from random weights with 3-bit weight-only quantization-aware training (`oddmouth/quant.py`): groups of 64, uniform 8 levels, fp16 scale and offset; input/output layers at 8 bits; full precision for the first 5k acoustic / 10k vocoder steps. Run tags `oddsexyboi`; backups go to the private HF repo `oddsexyboi-checkpoints`. Packed size about 7.1 MB. Not yet trained on Kaggle; quality unmeasured. Kaggle cell: add `--config configs/oddsexyboi.json` to `train_cloud.py`. A browser loader for packed low-bit weights is not built yet; `scripts/speak.py` `load()` bakes the low-bit weights so existing exports already sound like the 3-bit model.
+The user wants exactly two models on the site: the old trained one and the new researched one. Train only OddCompact.
+
+- **odddude** (`configs/oddmouth.json`): the old trained model, frozen at acoustic 150,000 / vocoder 254,222 (local `runs/`). Do not continue it; its configured `a2` run is not wanted.
+- **OddCompact** (`configs/oddcompact.json`, run tag `oddcompact-v2`): the research model and the paper's subject. 5.47M parameters, 4-bit weights with 8-bit input/output layers, multirate flow decoder, pitch-clock vocoder (`PitchClockVocoder`), EMA weights, locked test split (`research_split`). Protocol: `docs/compact-research.md`; experiments: `docs/research-agent-plan.md`. Trains on Kaggle with `kaggle/oddcompact-train.ipynb`; private backup repo `oddcompact-checkpoints-seed17`. Do not look at the test split until the protocol is frozen.
+- **oddsexyboi** (`configs/oddsexyboi.json`): retired before training; kept only as a size reference.
+
+The Status and Next steps below predate this and are history for odddude, except the limits and data rules.
 
 ## Status (2026-11-21)
 

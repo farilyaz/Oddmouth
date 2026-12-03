@@ -142,7 +142,12 @@ async function render(id: string, text: string, onReady?: () => void) {
   for (let c = 0; c < bins; c++) {
     for (let t = 0; t < frames; t++) mel[c * frames + t] = noise[t * bins + c] * config.melStd[c] + config.melMean[c];
   }
-  const { wave } = await vocoder.run({ mel: new Tensor('float32', mel, [1, bins, frames]) });
+  const inputs: Record<string, Tensor> = { mel: new Tensor('float32', mel, [1, bins, frames]) };
+  if (vocoder.inputNames.includes('noise')) {
+    const phases = Float32Array.from({ length: 513 * frames }, () => Math.random());
+    inputs.noise = new Tensor('float32', phases, [1, 513, frames]);
+  }
+  const { wave } = await vocoder.run(inputs);
   const samples = wave.data as Float32Array;
   const secondsPerFrame = samples.length / frames / config.sampleRate;
   return { samples, sampleRate: config.sampleRate, cues: cuesFromDurations(symbols, durations, secondsPerFrame) };

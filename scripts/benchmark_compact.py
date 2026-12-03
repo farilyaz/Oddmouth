@@ -13,10 +13,10 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from oddmouth.model import AcousticModel, Vocoder, count
+from oddmouth.model import AcousticModel, build_vocoder, count
 from oddmouth.quant import bake, stored_bytes
 from oddmouth.text import VOCAB_SIZE
-from scripts.export_browser import ExportAttention, FlowStep, TextEncoder, export
+from scripts.export_browser import ExportAttention, FlowStep, TextEncoder, export, vocoder_axes, vocoder_inputs
 
 
 def time_session(path, inputs):
@@ -39,7 +39,7 @@ def measure(name, folder):
     config = json.loads((ROOT / 'configs' / f'{name}.json').read_text())
     arch, quant = config['architecture'], config['quantization']
     acoustic = AcousticModel(arch, VOCAB_SIZE).eval()
-    vocoder = Vocoder(arch).eval()
+    vocoder = build_vocoder(arch).eval()
     packed = stored_bytes(acoustic, quant, 'acoustic') + stored_bytes(vocoder, quant, 'vocoder')
     bake(acoustic, quant, 'acoustic')
     bake(vocoder, quant, 'vocoder')
@@ -53,7 +53,7 @@ def measure(name, folder):
                 torch.randn(1, frames, acoustic.decoder_width), torch.tensor([.5]))
 
     token_args = tuple((torch.randint(3, VOCAB_SIZE, (1, n)),) for n in (17, 41))
-    mel_args = tuple((torch.randn(1, 80, n),) for n in (27, 48))
+    mel_args = tuple(vocoder_inputs(vocoder, torch.randn(1, n, 80)) for n in (27, 48))
     flow_in = ['noise', 'prior', 'condition', 'time']
     text_out = ['duration', 'prior', 'condition']
     jobs = [
@@ -61,8 +61,7 @@ def measure(name, folder):
          {n: {1: 'tokens'} for n in ['tokens', *text_out]}),
         ('flow', decoder, flow_args(27), flow_args(48), flow_in, ['velocity'],
          {n: {1: 'frames'} for n in ('noise', 'prior', 'condition', 'velocity')}),
-        ('vocoder', vocoder, *mel_args, ['mel'], ['wave'],
-         {'mel': {2: 'frames'}, 'wave': {2: 'samples'}}),
+        ('vocoder', vocoder, *mel_args, *vocoder_axes(vocoder)),
     ]
     sizes, speed = {}, {}
     for graph, module, args, check, ins, outs, axes in jobs:
@@ -71,7 +70,7 @@ def measure(name, folder):
         raw = path.read_bytes()
         sizes[graph] = {'onnx': len(raw), 'gzip': len(gzip.compress(raw, compresslevel=9, mtime=0))}
         if graph != 'text':
-            trial = flow_args(344) if graph == 'flow' else (torch.randn(1, 80, 344),)
+            trial = flow_args(344) if graph == 'flow' else vocoder_inputs(vocoder, torch.randn(1, 344, 80))
             speed[graph] = time_session(path, dict(zip(ins, (t.numpy() for t in trial))))
     return {'parameters': count(acoustic) + count(vocoder), 'packed_weight_estimate': packed,
             'graph_bytes': sizes, 'milliseconds_at_344_frames': speed}
