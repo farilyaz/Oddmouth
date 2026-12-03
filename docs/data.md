@@ -31,6 +31,9 @@ Requirements: one male speaker, natural conversational delivery, clean audio, ex
 | [Expresso](https://speechbot.github.io/expresso) | Expressive, includes improvised dialogue; ~10 h per speaker | CC-BY-NC 4.0 (non-commercial) |
 | [RyanSpeech](https://arxiv.org/abs/2106.08468) | >10 h professional male voice, conversational text | CC-BY-NC-ND (non-commercial, no derivatives) |
 | Hi-Fi TTS, LibriTTS-R, LJSpeech | Large and permissive | Audiobook reading style, or female voice |
+| [Joe](https://mozilladatacollective.com/datasets/cmid3cyuy00gnnv07mo54373n) | CC0, made for TTS, scripted | About 1 h only; speaker identification is forbidden |
+| [YODAS2](https://huggingface.co/datasets/espnet/yodas2) | YouTube speech from CC BY videos, 24 kHz | Video IDs are anonymized, so the speaker can't be identified, asked or properly credited |
+| [NASA audio](https://www.nasa.gov/nasa-brand-center/images-and-media/) | Conversational podcasts with transcripts, generally no US copyright | Guests and hosts keep likeness rights; commercial use needs their permission |
 | Raw podcasts or YouTube channels | Lots of audio | Need speaker separation, cleaning and transcription; rights unclear |
 
 ## Using another speaker
