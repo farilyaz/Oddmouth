@@ -17,6 +17,7 @@ The user wants exactly two models on the site: the old trained one and the new r
 
 - **odddude** (`configs/oddmouth.json`): the old trained model, frozen at acoustic 150,000 / vocoder 254,222 (local `runs/`). Do not continue it; its configured `a2` run is not wanted.
 - **OddCompact** (`configs/oddcompact.json`, run tag `oddcompact-v2`): the research model and the paper's subject. 5.47M parameters, 4-bit weights with 8-bit input/output layers, multirate flow decoder, pitch-clock vocoder (`PitchClockVocoder`), EMA weights, locked test split (`research_split`). Protocol: `docs/compact-research.md`; experiments: `docs/research-agent-plan.md`. Trains on Kaggle with `kaggle/oddcompact-train.ipynb`; private backup repo `oddcompact-checkpoints-seed17`. Do not look at the test split until the protocol is frozen.
+  First Kaggle run (2026-12-03): acoustic finished at 200,000 (best total 36,000), vocoder at 151,715 of 400,000. Checkpoints are in local `runs/oddcompact/`, exported as `acoustic-oddcompact-{36k,200k}-…-v0150000`; A/B clips in `outputs/oddcompact-ab/`. Results: `docs/compact-research.md`. The user has not yet judged the voice.
 - **oddsexyboi** (`configs/oddsexyboi.json`): retired before training; kept only as a size reference.
 
 The Status and Next steps below predate this and are history for odddude, except the limits and data rules.

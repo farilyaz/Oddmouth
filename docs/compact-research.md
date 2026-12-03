@@ -25,6 +25,25 @@ The randomized initial models use a full-precision warmup, followed by group-of-
 
 The clock removes the measured buzz early but has 8% higher mel error at step 5,000; random phase makes exact mel matching harder. At step 5,044, predicted pitch was within a semitone of the autocorrelation target on 79% of voiced frames (30 development clips). Vocoder time rose 4–9% in an interleaved ONNX comparison. These are short, undertrained runs without listening tests.
 
+**First full run.** One seed on two T4 GPUs: acoustic 200,000 steps (complete), vocoder 151,715 of 400,000. Scores are the 4-bit, weight-averaged models on development clips, except odddude (32-bit, 14.56M parameters), which is shown for reference and used a different training recipe. The acoustic rows use 148 clips and the vocoder rows 40 clips from real mels. Scores on these development clips also picked the checkpoints.
+
+| Acoustic, development | odddude | OddCompact 36k (best total) | OddCompact 200k |
+|---|---:|---:|---:|
+| Flow loss | 0.326 | 0.299 | **0.286** |
+| Prior loss | 1.049 | **1.024** | 1.035 |
+| Duration loss | 0.488 | **0.424** | 0.443 |
+| Predicted / real length | 1.10 | **1.01** | 1.04 |
+
+| Vocoder, real mels | odddude 254k | OddCompact 150k | Real |
+|---|---:|---:|---:|
+| Buzz, dB | 14.96 | 1.54 | 1.56 |
+| Multi-resolution STFT loss | 1.302 | **0.902** | – |
+| Log-mel L1 | **0.097** | 0.146 | – |
+| Median pitch error, cents | 10.1 | 9.7 | – |
+| Voiced frames within a semitone | 95.3% | 97.2% | – |
+
+The STFT loss was in OddCompact's training objective but not odddude's, and buzz and mel error can move in opposite directions. Listening tests and the locked test set are still unused.
+
 **Split.** Training tail clips form a locked 200-clip test set, with 20-clip guards and training clips that repeat a held-out text removed (11,141 training, 148 development). The source has no dialogue IDs, so full dialogue separation cannot be proved.
 
 **Averaged weights.** Both stages evaluate, save and ship an exponential moving average of the weights.

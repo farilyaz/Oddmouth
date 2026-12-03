@@ -39,7 +39,7 @@ It learns one natural, conversational voice for narration and developer or socia
 | Name | Weights | Status |
 |---|---|---|
 | **odddude** | 32-bit, 14.6M parameters, ~63 MB as ONNX | First model, trained |
-| **OddCompact** | 4-bit (8-bit input and output layers), 5.5M parameters, ~3.5 MB packed | Research model; ready to train |
+| **OddCompact** | 4-bit (8-bit input and output layers), 5.5M parameters, ~3.5 MB packed | Research model; first training run done, vocoder still training |
 
 OddCompact trains with its weights already snapped to 4 bits, and its vocoder follows the voice's pitch to avoid the buzz of the first model. [Design and protocol](docs/compact-research.md)
 
