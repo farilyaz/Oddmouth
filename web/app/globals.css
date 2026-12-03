@@ -126,6 +126,15 @@ main {
 .studio textarea::placeholder { color: #aaa; }
 .counter { position: absolute; top: 10px; right: 16px; font-size: 11px; color: #999; font-variant-numeric: tabular-nums; }
 
+.model-picker { display: flex; gap: 6px; margin: 0; border: 0; padding: 4px 20px 2px; }
+.model-picker label { position: relative; }
+.model-picker input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.model-picker span { display: block; padding: 4px 12px; border: 2px solid #e3e3e3; border-radius: 20px; font-size: 13px; font-weight: 700; color: #777; transition: transform 200ms var(--pop), background 150ms ease; }
+.model-picker label:hover span { transform: translateY(-1px); }
+.model-picker input:checked + span { background: var(--accent); border-color: var(--ink); color: var(--ink); }
+.model-picker input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.model-picker:disabled { opacity: .5; }
+
 .controls { display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px 14px; }
 .play {
   display: grid;

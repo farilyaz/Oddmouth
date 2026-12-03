@@ -8,7 +8,7 @@ import AudioOptions from './audio-options';
 import { DEFAULT_AUDIO } from './lib/audio-effects';
 import { useEditedAudio } from './use-edited-audio';
 import type { MouthCue } from './lib/lip-sync';
-import type { Voice } from './training/synthesize';
+import { siteModels, type Model } from './lib/models';
 
 const SAMPLE = animation.transcript;
 const SAMPLE_URL = '/audio/oddmouth-demo.wav';
@@ -27,19 +27,22 @@ export default function Home() {
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_AUDIO);
-  const [voice, setVoice] = useState<Voice | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [chosen, setChosen] = useState('');
   const [speech, setSpeech] = useState<Speech | null>(null);
   const [generating, setGenerating] = useState('');
   const editedAudio = useEditedAudio(audio, speech?.url ?? SAMPLE_URL, settings, setError);
+  const model = models.find(item => item.key === chosen) ?? models[0];
+  const voice = model?.voice;
   const cues = speech?.cues ?? animation.mouthCues;
 
-  // On the local development site, speak with the newest exported checkpoint.
+  // On the local development site, speak with the newest exported checkpoint of each model.
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return;
     const controller = new AbortController();
     import('./training/synthesize')
       .then(({ localVoices }) => localVoices(controller.signal))
-      .then(voices => setVoice(voices[0] ?? null))
+      .then(voices => setModels(siteModels(voices)))
       .catch(() => { /* no local checkpoints: keep the bundled sample */ });
     return () => controller.abort();
   }, []);
@@ -86,8 +89,8 @@ export default function Home() {
 
 
   const progress = duration ? Math.min(100, time / duration * 100) : 0;
-  const status = error || generating || (editedAudio.processing ? 'Applying audio settings…' : voice
-    ? `Local model · ${Math.round(voice.acousticStep / 1000)}k / ${Math.round(voice.vocoderStep / 1000)}k steps · still training`
+  const status = error || generating || (editedAudio.processing ? 'Applying audio settings…' : model
+    ? `${model.name} · ${model.note}`
     : 'Plays a sample until in-browser generation is ready.');
 
   return (
@@ -121,6 +124,18 @@ export default function Home() {
             <label className="sr-only" htmlFor="words">Text to speak</label>
             <textarea onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} id="words" value={text} maxLength={1000} onChange={event => setText(event.target.value)} placeholder="Give me something to say." spellCheck={false} />
             {text.length > 800 && <span className="counter">{text.length.toLocaleString()} / 1,000</span>}
+
+            {models.length > 1 && (
+              <fieldset className="model-picker" disabled={Boolean(generating)}>
+                <legend className="sr-only">Voice model</legend>
+                {models.map(item => (
+                  <label key={item.key}>
+                    <input type="radio" name="model" value={item.key} checked={item.key === model?.key} onChange={() => { setChosen(item.key); setError(''); }} />
+                    <span>{item.name}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
 
             <div className="controls">
               <button className="play" onClick={playPause} aria-label={playing ? 'Pause audio' : 'Play audio'}>
