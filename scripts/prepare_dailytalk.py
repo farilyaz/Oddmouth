@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from oddmouth.cache import cache_bytes, write_bounded  # noqa: E402
 from oddmouth.audio import HOP, SR, decode_audio, mel_spectrogram, median_f0, trim_silence  # noqa: E402
+from oddmouth.remote import RangeReader  # noqa: E402
 from oddmouth.text import SYMBOL_VERSION, clean, encode, phonemize  # noqa: E402
 from oddmouth.throttle import CpuLimiter, limit_threads  # noqa: E402
 
@@ -50,8 +52,9 @@ def prepare_file(fs, remote, shard_index, is_last, cfg, root, limits, unknown, l
     stats = {'sum': torch.zeros(80, dtype=torch.float64), 'sumsq': torch.zeros(80, dtype=torch.float64),
              'frames': 0, 'seconds': 0.0, 'skipped': 0}
     f0 = []
-    handle = fs.open(remote, block_size=16_000_000)
-    parquet = pq.ParquetFile(handle)
+    handle = fs.open(remote, block_size=1_000_000, cache_type='none')
+    # Small retried ranges: one stalled connection must not end a long cloud session.
+    parquet = pq.ParquetFile(RangeReader(handle._fetch_range, handle.size))
     total_rows = parquet.metadata.num_rows
     row = 0
     for group in range(parquet.metadata.num_row_groups):
@@ -120,6 +123,7 @@ def main():
               'reserve': storage['minimum_free_disk_bytes']}
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault('HF_HUB_DOWNLOAD_TIMEOUT', '30')  # read when huggingface_hub is imported
     from huggingface_hub import HfFileSystem
     fs = HfFileSystem()
     unknown = {}
