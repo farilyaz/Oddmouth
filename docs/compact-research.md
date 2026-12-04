@@ -42,6 +42,8 @@ The clock removes the measured buzz early but has 8% higher mel error at step 5,
 | Median pitch error, cents | 10.1 | 9.7 | – |
 | Voiced frames within a semitone | 95.3% | 97.2% | – |
 
+A second session continued the vocoder to step 297,197 of 400,000. On the same 40 clips, log-mel L1 fell from 0.146 (step 150,000) to 0.139 and STFT loss from 0.902 to 0.893, while buzz stayed at 1.52 dB on real mels and 1.40 dB on mels from the 200k acoustic model. Pitch stayed within a semitone on 97.4% of voiced frames.
+
 The STFT loss was in OddCompact's training objective but not odddude's, and buzz and mel error can move in opposite directions. Listening tests and the locked test set are still unused.
 
 **Split.** Training tail clips form a locked 200-clip test set, with 20-clip guards and training clips that repeat a held-out text removed (11,141 training, 148 development). The source has no dialogue IDs, so full dialogue separation cannot be proved.
